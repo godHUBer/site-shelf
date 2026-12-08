@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Site Shelf",
+  "version": "2.0.0",
+  "description": "Your important websites on a liquid glass shelf. Click one to open it.",
+  "minimum_chrome_version": "104",
+  "permissions": [
+    "storage",
+    "favicon",
+    "activeTab",
+    "tabCapture"
+  ],
+  "action": {
+    "default_title": "Site Shelf",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "options_ui": {
+    "page": "manager.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Open Site Shelf"
+    }
+  }
+}

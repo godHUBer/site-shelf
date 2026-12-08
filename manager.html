@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Site Shelf — Manage</title>
+  <link rel="stylesheet" href="manager.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true">
+    <span class="aurora-blob a1"></span>
+    <span class="aurora-blob a2"></span>
+    <span class="aurora-blob a3"></span>
+    <span class="aurora-blob a4"></span>
+  </div>
+
+  <!-- Crisp optical grid & luminous ribbons below the glass so the beveled
+       sides visibly bend and warp them while the center stays clear. -->
+  <div class="backdrop-optics" aria-hidden="true">
+    <div class="optics-grid"></div>
+    <svg class="optics-waves" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="ribbon-a" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#60a5fa" stop-opacity="0"/>
+          <stop offset="28%" stop-color="#60a5fa" stop-opacity="0.72"/>
+          <stop offset="52%" stop-color="#c084fc" stop-opacity="0.85"/>
+          <stop offset="76%" stop-color="#2dd4bf" stop-opacity="0.65"/>
+          <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="ribbon-b" x1="100%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#fb923c" stop-opacity="0"/>
+          <stop offset="30%" stop-color="#f472b6" stop-opacity="0.58"/>
+          <stop offset="55%" stop-color="#818cf8" stop-opacity="0.76"/>
+          <stop offset="80%" stop-color="#38bdf8" stop-opacity="0.62"/>
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+        </linearGradient>
+        <radialGradient id="orb-cyan" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.95"/>
+          <stop offset="35%" stop-color="#38bdf8" stop-opacity="0.55"/>
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="orb-violet" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#f3e8ff" stop-opacity="0.92"/>
+          <stop offset="38%" stop-color="#a855f7" stop-opacity="0.52"/>
+          <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+
+      <!-- Luminous ribbons crossing behind the left/right/top/bottom edges -->
+      <path class="wave-line w1" d="M -80,210 C 210,120 340,420 680,320 C 980,230 1160,60 1520,210" fill="none" stroke="url(#ribbon-a)" stroke-width="3.5"/>
+      <path class="wave-line w2" d="M -100,660 C 240,760 420,460 760,570 C 1070,670 1230,450 1540,590" fill="none" stroke="url(#ribbon-b)" stroke-width="3"/>
+      <path class="wave-line w3" d="M 160,-60 C 310,240 120,560 280,960" fill="none" stroke="url(#ribbon-a)" stroke-width="2.5"/>
+      <path class="wave-line w4" d="M 1270,-60 C 1110,260 1310,590 1140,960" fill="none" stroke="url(#ribbon-b)" stroke-width="2.5"/>
+
+      <!-- Crisp geometric rings near the panel perimeter to highlight side refraction -->
+      <circle class="optic-ring r1" cx="255" cy="310" r="108" fill="none" stroke="rgba(147, 197, 253, 0.34)" stroke-width="1.5"/>
+      <circle class="optic-ring r2" cx="255" cy="310" r="74" fill="none" stroke="rgba(196, 181, 253, 0.24)" stroke-width="1"/>
+      <circle class="optic-ring r3" cx="1185" cy="575" r="126" fill="none" stroke="rgba(94, 234, 212, 0.32)" stroke-width="1.5"/>
+      <circle class="optic-ring r4" cx="1185" cy="575" r="84" fill="none" stroke="rgba(147, 197, 253, 0.24)" stroke-width="1"/>
+
+      <!-- Focused glowing orbs passing behind the beveled sides -->
+      <circle class="optic-orb o1" cx="240" cy="245" r="34" fill="url(#orb-cyan)"/>
+      <circle class="optic-orb o2" cx="1200" cy="610" r="40" fill="url(#orb-violet)"/>
+      <circle class="optic-orb o3" cx="270" cy="680" r="26" fill="url(#orb-violet)"/>
+      <circle class="optic-orb o4" cx="1165" cy="215" r="28" fill="url(#orb-cyan)"/>
+    </svg>
+  </div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <div class="shell">
+    <!-- Unified liquid glass menu container: never scaled/transformed so the
+         side-warping SVG lens stays locked to pixel coordinates. -->
+    <main class="menu-glass" id="menu-glass">
+      <div class="glass-bevel" aria-hidden="true"></div>
+      <div class="glass-sheen" aria-hidden="true"></div>
+      <div class="glass-caustic" aria-hidden="true"></div>
+
+      <header class="page-head">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <rect x="3" y="4" width="7" height="16" rx="1.6"></rect>
+            <rect x="14" y="4" width="7" height="16" rx="1.6"></rect>
+          </svg>
+          <div>
+            <h1>Site Shelf</h1>
+            <p class="subtitle">Everything on your shelf, all in one place.</p>
+          </div>
+        </div>
+        <div class="head-actions">
+          <button id="export-btn" class="btn" type="button">Export</button>
+          <button id="import-btn" class="btn" type="button">Import</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+        </div>
+      </header>
+
+      <div class="menu-scroll">
+        <section class="glass-section form-panel" aria-labelledby="form-title">
+          <h2 id="form-title">Add a site</h2>
+          <form id="add-form" novalidate>
+            <div class="field-row">
+              <div class="field grow">
+                <label for="f-url">Address</label>
+                <input id="f-url" name="url" type="text" placeholder="example.com" autocomplete="off" spellcheck="false" required>
+              </div>
+              <div class="field grow">
+                <label for="f-title">Name <span class="optional">optional</span></label>
+                <input id="f-title" name="title" type="text" placeholder="My dashboard" autocomplete="off" maxlength="120">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field grow">
+                <label for="f-group">Group <span class="optional">optional</span></label>
+                <input id="f-group" name="group" type="text" placeholder="Work" autocomplete="off" maxlength="40" list="group-list">
+                <datalist id="group-list"></datalist>
+              </div>
+              <div class="field grow">
+                <label for="f-note">Note <span class="optional">optional</span></label>
+                <input id="f-note" name="note" type="text" placeholder="Where I track invoices" autocomplete="off" maxlength="500">
+              </div>
+            </div>
+            <p id="form-error" class="form-error" role="alert" hidden></p>
+            <div class="form-actions">
+              <button id="submit-btn" class="btn btn-primary" type="submit">Add to shelf</button>
+              <button id="cancel-edit" class="btn" type="button" hidden>Cancel edit</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="glass-section list-panel" aria-labelledby="list-title">
+          <div class="list-head">
+            <h2 id="list-title">Your sites <span id="count" class="count">0</span></h2>
+            <div class="list-tools">
+              <label class="sr-only" for="m-search">Search sites</label>
+              <input id="m-search" type="search" placeholder="Search" autocomplete="off" spellcheck="false">
+              <label class="sr-only" for="m-group">Filter by group</label>
+              <select id="m-group">
+                <option value="">All groups</option>
+                <option value="__none__">Ungrouped</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="list" class="list" aria-live="polite"></div>
+
+          <div class="danger-zone" hidden id="danger-zone">
+            <button id="clear-all" class="btn btn-danger" type="button">Delete all sites</button>
+          </div>
+        </section>
+      </div>
+
+      <footer class="page-foot">
+        <p>Data stays in this browser profile. Nothing is uploaded.</p>
+      </footer>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Confirm dialog for destructive actions -->
+  <dialog id="confirm-dialog" class="confirm">
+    <form method="dialog">
+      <h3 id="confirm-title">Are you sure?</h3>
+      <p id="confirm-body"></p>
+      <div class="confirm-actions">
+        <button class="btn" value="cancel" type="submit">Cancel</button>
+        <button id="confirm-ok" class="btn btn-danger" value="ok" type="submit">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="shared/sites.js"></script>
+  <script src="shared/favicon.js"></script>
+  <script src="shared/liquid-glass.js"></script>
+  <script src="manager.js"></script>
+</body>
+</html>

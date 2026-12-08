@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Site Shelf</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true">
+    <span class="aurora-blob a1"></span>
+    <span class="aurora-blob a2"></span>
+  </div>
+
+  <main class="popup-shell" id="popup-shell">
+    <header class="popup-head">
+      <div class="popup-brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="3" y="4" width="7" height="16" rx="1.6"></rect>
+          <rect x="14" y="4" width="7" height="16" rx="1.6"></rect>
+        </svg>
+        <div>
+          <h1>Site Shelf</h1>
+          <p class="popup-sub" id="popup-sub">Your important sites</p>
+        </div>
+      </div>
+      <button class="ghost-btn" id="popup-manage" type="button" title="Open full manager">Manage</button>
+    </header>
+
+    <div class="popup-search">
+      <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="10.5" cy="10.5" r="6.5"></circle>
+        <path d="M15.5 15.5 21 21"></path>
+      </svg>
+      <label class="sr-only" for="popup-query">Search sites</label>
+      <input id="popup-query" type="search" placeholder="Search your shelf" autocomplete="off" spellcheck="false">
+      <kbd class="kbd-hint" id="popup-kbd">esc</kbd>
+    </div>
+
+    <nav class="popup-chips" id="popup-chips" aria-label="Filter by group"></nav>
+
+    <div class="popup-grid" id="popup-grid" aria-live="polite"></div>
+
+    <footer class="popup-foot">
+      <div class="foot-actions">
+        <button class="primary-ghost" id="popup-add-current" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"></path></svg>
+          Add this tab
+        </button>
+        <button class="ghost-btn foot-toggle" id="popup-icons-only" type="button" aria-pressed="false">
+          Only show icons
+        </button>
+      </div>
+      <span class="foot-hint">Click a site to open</span>
+    </footer>
+  </main>
+
+  <div class="toast" id="popup-toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="shared/sites.js"></script>
+  <script src="shared/favicon.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

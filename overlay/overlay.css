@@ -1,0 +1,746 @@
+/*
+ * Site Shelf — overlay liquid glass.
+ *
+ * Layering contract (order matters, each layer does one job):
+ *
+ *   .shelf-scrim    dims the page so text stays legible over any site
+ *   .shelf-panel    draws the tint + specular rim. NO backdrop-filter, so it
+ *                   can never swallow the lens layer below it.
+ *   ::before        frost: blur + saturate, the widely supported part
+ *   ::after         lens: backdrop-filter: url(#svg-lens), Chromium only,
+ *                   added by script so a non-Chromium engine never sees it
+ *   .shelf-sheen    specular highlight, follows the pointer
+ *   .shelf-caustic  animated light that reads as light moving in the glass
+ *
+ * The panel itself is never transformed. Scaling or rotating an element with a
+ * url() backdrop-filter distorts the filter's coordinate space and the
+ * refraction goes crooked, so all 3D happens on `.site-card` instead.
+ */
+
+.shelf-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color-scheme: dark;
+  pointer-events: auto;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #f4f6ff;
+  -webkit-font-smoothing: antialiased;
+  contain: layout style;
+}
+
+.shelf-layer[data-state="closed"] {
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.shelf-layer * { box-sizing: border-box; }
+.shelf-layer [hidden] { display: none !important; }
+
+/* Isolation keeps the page's blend modes and filters out of our stack. */
+.shelf-panel,
+.shelf-scrim {
+  isolation: isolate;
+}
+
+/* ------------------------------------------------------------------ scrim */
+
+.shelf-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(10, 12, 30, 0.28), rgba(6, 8, 20, 0.62) 70%),
+    rgba(8, 10, 24, 0.18);
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
+}
+
+.shelf-webgl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+.shelf-layer[data-state="open"] .shelf-webgl {
+  opacity: 0.65;
+}
+
+.shelf-layer.no-transparency .shelf-webgl {
+  display: none;
+}
+
+.shelf-layer[data-state="open"] .shelf-scrim,
+.shelf-layer[data-state="opening"] .shelf-scrim { opacity: 1; }
+
+/* Let the page itself soften a touch so the glass has a calm backdrop. */
+.shelf-layer[data-state="open"] .shelf-scrim {
+  -webkit-backdrop-filter: blur(2px) saturate(115%);
+  backdrop-filter: blur(2px) saturate(115%);
+}
+
+/* ------------------------------------------------------------------ panel */
+
+.shelf-panel {
+  position: relative;
+  z-index: 2;
+  width: min(880px, 100%);
+  max-height: min(78vh, 720px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 34px;
+  padding: 0;
+
+  /* The material tint. Barely there, so the page reads through it. */
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05) 42%, rgba(150, 170, 255, 0.09));
+
+  /* Specular rim: brightest top-left where the light enters, plus a soft
+     drop shadow so the pane sits above the page. */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10),
+    inset 1px 0 0 rgba(255, 255, 255, 0.20),
+    inset -1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 60px rgba(180, 210, 255, 0.07),
+    0 2px 6px rgba(6, 8, 24, 0.30),
+    0 28px 80px -12px rgba(4, 6, 20, 0.62),
+    0 60px 140px -40px rgba(30, 40, 120, 0.40);
+
+  border: 1px solid rgba(255, 255, 255, 0.20);
+
+  /* Entrance: opacity + translate only. Translation is safe; scale is not. */
+  opacity: 0;
+  transform: translate3d(0, 26px, 0);
+  transition:
+    opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 560ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.shelf-layer[data-state="open"] .shelf-panel,
+.shelf-layer[data-state="opening"] .shelf-panel {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Closing is faster than opening — the eye reads dismissal as immediate. */
+.shelf-layer[data-state="closing"] .shelf-panel {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition-duration: 200ms, 240ms;
+}
+
+/* --- frost layer ---------------------------------------------------------- */
+
+.shelf-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  background: rgba(120, 140, 220, 0.06);
+  -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.06);
+  backdrop-filter: blur(18px) saturate(190%) brightness(1.06);
+  /* Never switch this to url() — it would lose the blur on non-Chromium. */
+  mask-image: linear-gradient(#000, #000);
+}
+
+/* --- lens layer ----------------------------------------------------------- */
+
+.shelf-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  /* url() is set by script via --shelf-lens. Empty by default, and the
+     declaration below is only applied once .lg-refracting is added, so a
+     browser that cannot draw it never parses it. */
+  background: transparent;
+}
+
+.shelf-panel.lg-refracting::after {
+  backdrop-filter: var(--lg-lens, none);
+}
+
+/* --- sheen ---------------------------------------------------------------- */
+
+.shelf-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.85;
+  background:
+    radial-gradient(
+      520px 380px at var(--sheen-x, 22%) var(--sheen-y, 8%),
+      rgba(255, 255, 255, 0.30),
+      rgba(255, 255, 255, 0.10) 26%,
+      rgba(255, 255, 255, 0) 62%
+    ),
+    linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.02) 18%,
+      rgba(255, 255, 255, 0) 34%
+    );
+  transition: background-position 220ms ease-out;
+  mix-blend-mode: screen;
+}
+
+/* A slow caustic band: light travelling inside the glass. */
+.shelf-caustic {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0.55;
+  mix-blend-mode: screen;
+}
+
+.shelf-caustic::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background:
+    conic-gradient(from 210deg at 30% 20%,
+      rgba(255, 255, 255, 0) 0deg,
+      rgba(170, 210, 255, 0.16) 42deg,
+      rgba(255, 255, 255, 0) 96deg,
+      rgba(200, 170, 255, 0.13) 168deg,
+      rgba(255, 255, 255, 0) 240deg),
+    conic-gradient(from 20deg at 74% 78%,
+      rgba(255, 255, 255, 0) 0deg,
+      rgba(180, 240, 255, 0.12) 60deg,
+      rgba(255, 255, 255, 0) 140deg);
+  filter: blur(26px);
+  animation: shelf-caustic-drift 26s linear infinite;
+}
+
+@keyframes shelf-caustic-drift {
+  0%   { transform: rotate(0deg)   translate3d(0, 0, 0); }
+  50%  { transform: rotate(180deg) translate3d(2%, -2%, 0); }
+  100% { transform: rotate(360deg) translate3d(0, 0, 0); }
+}
+
+/* All panel content sits above the material layers. */
+.shelf-head,
+.shelf-search,
+.shelf-chips,
+.shelf-grid,
+.shelf-foot { position: relative; z-index: 1; }
+
+/* ------------------------------------------------------------------- head */
+
+.shelf-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 12px;
+}
+
+.shelf-titles h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 640;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+  text-shadow: 0 1px 10px rgba(6, 10, 30, 0.45);
+}
+
+.shelf-sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: rgba(226, 234, 255, 0.72);
+  text-shadow: 0 1px 8px rgba(6, 10, 30, 0.4);
+}
+
+.shelf-icon-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+  cursor: pointer;
+  transition: background 160ms ease, transform 160ms ease;
+}
+
+.shelf-icon-btn:hover { background: rgba(255, 255, 255, 0.20); }
+.shelf-icon-btn:active { transform: scale(0.94); }
+
+.shelf-icon-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* ----------------------------------------------------------------- search */
+
+.shelf-search {
+  position: relative;
+  margin: 0 24px 12px;
+}
+
+.shelf-search-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: rgba(228, 236, 255, 0.7);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.shelf-search input {
+  width: 100%;
+  padding: 11px 44px 11px 38px;
+  font: inherit;
+  font-size: 13.5px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -8px 18px rgba(10, 16, 50, 0.10);
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.shelf-search input::placeholder { color: rgba(226, 234, 255, 0.55); }
+
+.shelf-search input:focus {
+  outline: none;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(190, 215, 255, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    0 0 0 4px rgba(150, 190, 255, 0.18);
+}
+
+.shelf-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+.shelf-kbd {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: rgba(228, 236, 255, 0.62);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ chips */
+
+.shelf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 0 24px 14px;
+}
+
+.shelf-chips:empty { display: none; }
+
+.shelf-chip {
+  padding: 5px 13px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  color: rgba(232, 238, 255, 0.82);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  cursor: pointer;
+  transition: all 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shelf-chip:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.shelf-chip[aria-pressed="true"] {
+  color: #0a1030;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(212, 228, 255, 0.88));
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 12px rgba(150, 190, 255, 0.35), inset 0 1px 0 #fff;
+}
+
+.shelf-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 24px 18px;
+  perspective: 1200px;
+  perspective-origin: 50% 40%;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.shelf-grid::-webkit-scrollbar { width: 10px; }
+.shelf-grid::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.20);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.shelf-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 2px 9px;
+  font-size: 10.5px;
+  font-weight: 660;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(222, 232, 255, 0.62);
+  text-shadow: 0 1px 6px rgba(6, 10, 30, 0.4);
+}
+
+.shelf-group-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0));
+}
+
+.shelf-group-head:first-child { margin-top: 0; }
+
+.shelf-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
+  transform-style: preserve-3d;
+}
+
+/* ------------------------------------------------------------------ cards */
+
+.site-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 92px;
+  padding: 14px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 6px 18px rgba(4, 8, 26, 0.26);
+  cursor: pointer;
+
+  /* 3D lives here, never on the refracting panel. */
+  transform:
+    rotateX(var(--rx, 0deg))
+    rotateY(var(--ry, 0deg))
+    translate3d(0, var(--ty, 0px), var(--tz, 0px));
+  transform-style: preserve-3d;
+  transition:
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 300ms ease,
+    border-color 240ms ease,
+    background 240ms ease;
+}
+
+.site-card:hover,
+.site-card:focus-visible {
+  --tz: 16px;
+  border-color: rgba(255, 255, 255, 0.42);
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.60),
+    0 12px 34px rgba(4, 8, 26, 0.38),
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 0 40px -6px rgba(140, 180, 255, 0.34);
+  outline: none;
+}
+
+.site-card:focus-visible {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.60),
+    0 0 0 3px rgba(170, 205, 255, 0.55),
+    0 12px 34px rgba(4, 8, 26, 0.38);
+}
+
+.site-card:active { --tz: 6px; transition-duration: 120ms; }
+
+/* Specular sheen that tracks the pointer, giving the card real surface. */
+.site-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 260ms ease;
+  background: radial-gradient(
+    220px 180px at var(--mx, 50%) var(--my, 0%),
+    rgba(255, 255, 255, 0.42),
+    rgba(255, 255, 255, 0.06) 42%,
+    rgba(255, 255, 255, 0) 70%
+  );
+  mix-blend-mode: screen;
+}
+
+.site-card:hover::after,
+.site-card:focus-visible::after { opacity: 1; }
+
+.site-card-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  transform: translateZ(22px);
+}
+
+.site-favicon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.site-letter {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #eaf1ff;
+  background: linear-gradient(160deg, rgba(150, 190, 255, 0.5), rgba(120, 140, 240, 0.32));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.site-pin {
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff, #bcd4ff);
+  box-shadow: 0 0 10px rgba(190, 215, 255, 0.9);
+}
+
+.site-name {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: -0.005em;
+  text-shadow: 0 1px 8px rgba(6, 10, 30, 0.5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateZ(16px);
+}
+
+.site-note {
+  display: block;
+  font-size: 11.5px;
+  color: rgba(224, 233, 255, 0.68);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(6, 10, 30, 0.45);
+  transform: translateZ(10px);
+}
+
+.site-host {
+  margin-top: auto;
+  font-size: 10.5px;
+  color: rgba(210, 222, 255, 0.5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------- foot */
+
+.shelf-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 24px 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+.shelf-spacer { flex: 1; }
+
+.shelf-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: rgba(234, 241, 255, 0.9);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  cursor: pointer;
+  transition: background 170ms ease, transform 170ms ease;
+}
+
+.shelf-ghost:hover { background: rgba(255, 255, 255, 0.18); }
+.shelf-ghost:active { transform: scale(0.97); }
+.shelf-ghost:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.shelf-ghost svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+/* ------------------------------------------------------------------ empty */
+
+.shelf-empty {
+  padding: 52px 24px;
+  text-align: center;
+  color: rgba(224, 233, 255, 0.72);
+  font-size: 13px;
+}
+
+.shelf-empty strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14.5px;
+  color: #ffffff;
+}
+
+/* ------------------------------------------------------------------ toast */
+
+.shelf-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%) translateY(10px);
+  max-width: 320px;
+  padding: 9px 16px;
+  font-size: 12.5px;
+  color: #0b1030;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(219, 231, 255, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(4, 8, 26, 0.45), inset 0 1px 0 #fff;
+  opacity: 0;
+  transition: opacity 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.shelf-toast[data-visible="true"] {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ------------------------------------------------------------- utilities */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* -------------------------------------------------------- fallback modes */
+
+/* No frost support at all: raise the tint so text stays readable. */
+.shelf-panel.no-frost {
+  background: linear-gradient(155deg, rgba(40, 48, 92, 0.90), rgba(24, 30, 62, 0.94));
+}
+
+/* Reduced transparency: ditch the glass, keep the layout. */
+.shelf-layer.no-transparency .shelf-panel {
+  background: linear-gradient(155deg, rgba(26, 32, 62, 0.985), rgba(16, 20, 42, 0.995));
+}
+
+.shelf-layer.no-transparency .shelf-panel::before,
+.shelf-layer.no-transparency .shelf-panel::after,
+.shelf-layer.no-transparency .shelf-sheen,
+.shelf-layer.no-transparency .shelf-caustic,
+.shelf-layer.no-transparency .shelf-scrim {
+  display: none;
+}
+
+/* Reduced motion: no drift, no tilt, no transforms. */
+.shelf-layer.no-motion .shelf-caustic::before { animation: none; }
+.shelf-layer.no-motion .site-card,
+.shelf-layer.no-motion .shelf-chip,
+.shelf-layer.no-motion .shelf-ghost {
+  transition-duration: 0ms !important;
+  transform: none !important;
+}
+.shelf-layer.no-motion .shelf-panel {
+  transform: none !important;
+  transition-property: opacity !important;
+}
+
+@media (max-width: 620px) {
+  .shelf-layer { padding: 10px; }
+  .shelf-panel { border-radius: 26px; max-height: 88vh; }
+  .shelf-head { padding: 18px 18px 10px; }
+  .shelf-search { margin: 0 18px 10px; }
+  .shelf-chips { padding: 0 18px 12px; }
+  .shelf-grid { padding: 2px 18px 14px; }
+  .shelf-foot { padding: 11px 18px 14px; }
+  .shelf-cards { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+}
