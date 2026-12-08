@@ -377,7 +377,8 @@ h1 {
   text-shadow: 0 1px 10px rgba(4, 8, 24, 0.8);
 }
 
-.head-actions { display: flex; gap: 8px; flex: none; }
+.head-actions { display: flex; gap: 8px; flex: none; align-items: center; }
+.head-actions a { text-decoration: none; }
 
 /* --------------------------------------------------------- scroll interior */
 
