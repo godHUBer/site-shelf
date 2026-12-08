@@ -24,7 +24,7 @@ Site Shelf is a browser extension for saving and opening your go-to websites fro
 
 ## Screenshots
 
-The screenshots below show the popup and full manager. Saved site names, addresses, and identifying site icons have been blurred for privacy.
+The screenshots below show the popup and full manager. Saved site names and addresses, along with a few identifying site icons, have been selectively blurred for privacy while keeping the interface visible.
 
 <p align="center">
   <img src="docs/screenshots/site-manager-redacted.png" alt="Site Shelf manager with saved site details blurred" width="780">
