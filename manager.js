@@ -1,9 +1,12 @@
-/* Site Shelf — manager page behaviour (add, edit, delete, import, export). */
+/* Site Shelf — manager page controller (lightweight, single-writer client). */
 'use strict';
 
 const L = self.SiteLogic;
 const F = self.Favicon;
-const LG = self.LiquidGlass;
+const C = self.ShelfClient;
+
+const RENDER_BATCH = 150;
+const STORAGE_QUOTA_BYTES = 10 * 1024 * 1024;
 
 const dom = {
   form: document.getElementById('add-form'),
@@ -11,20 +14,33 @@ const dom = {
   title: document.getElementById('f-title'),
   group: document.getElementById('f-group'),
   note: document.getElementById('f-note'),
+  tags: document.getElementById('f-tags'),
+  priority: document.getElementById('f-priority'),
   groupList: document.getElementById('group-list'),
   formError: document.getElementById('form-error'),
   formTitle: document.getElementById('form-title'),
   submitBtn: document.getElementById('submit-btn'),
   cancelEdit: document.getElementById('cancel-edit'),
+  notice: document.getElementById('notice-banner'),
   list: document.getElementById('list'),
+  moreWrap: document.getElementById('more-wrap'),
+  showMore: document.getElementById('show-more'),
   count: document.getElementById('count'),
   search: document.getElementById('m-search'),
   groupFilter: document.getElementById('m-group'),
+  sortSelect: document.getElementById('m-sort'),
+  autosortBtn: document.getElementById('autosort-btn'),
+  prefAutosort: document.getElementById('pref-autosort'),
+  learnedSummary: document.getElementById('learned-summary'),
+  learnPresent: document.getElementById('learn-present'),
+  resetLearned: document.getElementById('reset-learned'),
+  prefAudio: document.getElementById('pref-audio'),
   exportBtn: document.getElementById('export-btn'),
   importBtn: document.getElementById('import-btn'),
   importFile: document.getElementById('import-file'),
   clearAll: document.getElementById('clear-all'),
   dangerZone: document.getElementById('danger-zone'),
+  storageMeter: document.getElementById('storage-meter'),
   toast: document.getElementById('toast'),
   dialog: document.getElementById('confirm-dialog'),
   confirmTitle: document.getElementById('confirm-title'),
@@ -33,42 +49,52 @@ const dom = {
 };
 
 let state = L.emptyState();
+let lastReport = { dropped: 0, duplicates: [], quarantined: [], overCap: false };
+let quarantineCount = 0;
 let editingId = null;
+let renderLimit = RENDER_BATCH;
+let searchTimer = null;
 let toastTimer = null;
 
 /* ---------------------------------------------------------------- storage */
 
-function loadState() {
-  return new Promise((resolve) => {
-    chrome.storage.local.get('state', (data) => {
-      if (chrome.runtime.lastError) {
-        console.error('Could not read storage:', chrome.runtime.lastError.message);
-        resolve(L.emptyState());
-        return;
-      }
-      resolve(L.normalizeState(data && data.state));
-    });
-  });
+async function loadState() {
+  const data = await C.readStorage(['state', 'shelf:quarantine']);
+  const normalized = L.normalizeState(data && data.state);
+  lastReport = normalized.report;
+  quarantineCount = Array.isArray(data && data['shelf:quarantine']) ? data['shelf:quarantine'].length : 0;
+  return normalized.state;
 }
 
-function saveState(next) {
-  return new Promise((resolve, reject) => {
-    chrome.storage.local.set({ state: next }, () => {
-      if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
-      else resolve();
-    });
-  });
-}
-
-async function commit(next) {
+async function runOp(op) {
   try {
-    await saveState(next);
-    state = next;
+    const res = await C.mutate(op);
+    if (res && res.state) {
+      state = res.state;
+    }
     render();
+    refreshStorageMeter();
+    return res;
   } catch (err) {
-    console.error('Could not save:', err);
-    showError('Could not save to browser storage: ' + err.message);
+    showError((err && err.message) || 'Could not save to browser storage.');
+    return null;
   }
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function refreshStorageMeter() {
+  if (!dom.storageMeter || !chrome.storage || !chrome.storage.local.getBytesInUse) return;
+  try {
+    chrome.storage.local.getBytesInUse(null, (bytes) => {
+      if (chrome.runtime.lastError || typeof bytes !== 'number') return;
+      dom.storageMeter.textContent = '· ' + formatBytes(bytes) + ' of ' + formatBytes(STORAGE_QUOTA_BYTES) + ' used';
+    });
+  } catch (err) { /* ignore */ }
 }
 
 /* ------------------------------------------------------------------- ui */
@@ -81,7 +107,7 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     dom.toast.dataset.visible = 'false';
-    setTimeout(() => { dom.toast.hidden = true; }, 200);
+    setTimeout(() => { dom.toast.hidden = true; }, 180);
   }, 2400);
 }
 
@@ -105,6 +131,25 @@ function confirmAction(title, body) {
   });
 }
 
+function updateNotice() {
+  const parts = [];
+  if (lastReport.duplicates && lastReport.duplicates.length > 0) {
+    parts.push(lastReport.duplicates.length + ' duplicate address(es) detected (kept safely — review and edit if desired).');
+  }
+  if (lastReport.overCap) {
+    parts.push('Shelf is above your configured limit; existing entries are preserved.');
+  }
+  if (quarantineCount > 0) {
+    parts.push(quarantineCount + ' unreadable entry(s) were moved to quarantine.');
+  }
+  if (parts.length > 0) {
+    dom.notice.textContent = parts.join(' ');
+    dom.notice.hidden = false;
+  } else {
+    dom.notice.hidden = true;
+  }
+}
+
 /* --------------------------------------------------------------- rendering */
 
 function buildRow(site) {
@@ -115,15 +160,13 @@ function buildRow(site) {
   icon.className = 'row-icon';
   icon.alt = '';
   icon.loading = 'lazy';
+  icon.decoding = 'async';
   icon.referrerPolicy = 'no-referrer';
   icon.src = F.src(site.url, site.title, 32);
-
-  const fallback = document.createElement('img');
-  fallback.className = 'row-icon';
-  fallback.alt = '';
-  fallback.src = F.letterTile(site.title, 32);
-  fallback.hidden = true;
-  icon.addEventListener('error', () => { icon.hidden = true; fallback.hidden = false; });
+  // Generate fallback letter tile only if loading actually fails (halves DOM & memory).
+  icon.addEventListener('error', () => {
+    icon.src = F.letterTile(site.title, 32);
+  }, { once: true });
 
   const text = document.createElement('div');
   text.className = 'row-text';
@@ -141,6 +184,31 @@ function buildRow(site) {
     badge.className = 'badge';
     badge.textContent = 'Pinned';
     titleLine.appendChild(badge);
+  }
+
+  if (site.autoSorted) {
+    const aBadge = document.createElement('span');
+    aBadge.className = 'badge badge-auto';
+    aBadge.textContent = 'Auto';
+    if (site.autoSortReason) aBadge.title = site.autoSortReason + ' — click Keep to confirm or Edit to customize';
+    titleLine.appendChild(aBadge);
+  }
+
+  if (site.priority === 'high') {
+    const pBadge = document.createElement('span');
+    pBadge.className = 'badge badge-high';
+    pBadge.textContent = 'High';
+    titleLine.appendChild(pBadge);
+  }
+
+  if (Array.isArray(site.tags) && site.tags.length > 0) {
+    const limit = Math.min(site.tags.length, 3);
+    for (let i = 0; i < limit; i++) {
+      const tBadge = document.createElement('span');
+      tBadge.className = 'badge badge-tag';
+      tBadge.textContent = '#' + site.tags[i];
+      titleLine.appendChild(tBadge);
+    }
   }
 
   const urlLine = document.createElement('span');
@@ -164,13 +232,8 @@ function buildRow(site) {
   openBtn.className = 'mini-btn';
   openBtn.textContent = 'Open';
   openBtn.addEventListener('click', async () => {
-    try {
-      await commit(L.recordUse(state, site.id));
-    } catch (err) { /* non-fatal */ }
-    chrome.tabs.create({ url: site.url, active: true }).catch((err) => {
-      console.error('Could not open tab:', err);
-      toast('Could not open that site.');
-    });
+    const ok = await C.openSite(site.id, site.url).catch(() => false);
+    if (!ok) toast('Could not open that site.');
   });
 
   const pinBtn = document.createElement('button');
@@ -179,7 +242,7 @@ function buildRow(site) {
   pinBtn.textContent = site.pinned ? 'Unpin' : 'Pin';
   pinBtn.setAttribute('aria-pressed', String(!!site.pinned));
   pinBtn.setAttribute('aria-label', (site.pinned ? 'Unpin ' : 'Pin ') + site.title);
-  pinBtn.addEventListener('click', () => commit(L.togglePin(state, site.id)));
+  pinBtn.addEventListener('click', () => runOp({ kind: 'pin', id: site.id }));
 
   const editBtn = document.createElement('button');
   editBtn.type = 'button';
@@ -195,20 +258,33 @@ function buildRow(site) {
   delBtn.addEventListener('click', async () => {
     const ok = await confirmAction('Delete "' + site.title + '"?', 'This removes the entry from your shelf.');
     if (!ok) return;
-    await commit(L.removeSite(state, site.id));
+    const res = await runOp({ kind: 'remove', id: site.id });
+    if (!res) return;
     if (editingId === site.id) resetForm();
     toast('Deleted');
   });
 
+  if (site.autoSorted) {
+    const keepBtn = document.createElement('button');
+    keepBtn.type = 'button';
+    keepBtn.className = 'mini-btn';
+    keepBtn.textContent = 'Keep';
+    keepBtn.title = 'Confirm this auto-sort and reinforce your preference';
+    keepBtn.addEventListener('click', async () => {
+      const res = await runOp({ kind: 'confirmAutoSort', id: site.id });
+      if (res) toast('Confirmed & saved to your preferences');
+    });
+    actions.appendChild(keepBtn);
+  }
+
   actions.append(openBtn, pinBtn, editBtn, delBtn);
-  row.append(icon, fallback, text, actions);
+  row.append(icon, text, actions);
   return row;
 }
 
 function renderGroupOptions() {
   const groups = L.groupNames(state.sites);
 
-  // Filter dropdown: preserve the current selection if it still exists.
   const previous = dom.groupFilter.value;
   dom.groupFilter.textContent = '';
   const all = document.createElement('option');
@@ -217,7 +293,10 @@ function renderGroupOptions() {
   const none = document.createElement('option');
   none.value = '__none__';
   none.textContent = 'Ungrouped';
-  dom.groupFilter.append(all, none);
+  const autoOpt = document.createElement('option');
+  autoOpt.value = '__auto__';
+  autoOpt.textContent = 'Auto-sorted';
+  dom.groupFilter.append(all, none, autoOpt);
   groups.forEach((g) => {
     const opt = document.createElement('option');
     opt.value = g;
@@ -227,7 +306,6 @@ function renderGroupOptions() {
   const stillValid = Array.from(dom.groupFilter.options).some((o) => o.value === previous);
   dom.groupFilter.value = stillValid ? previous : '';
 
-  // Datalist for the add form.
   dom.groupList.textContent = '';
   groups.forEach((g) => {
     const opt = document.createElement('option');
@@ -236,14 +314,56 @@ function renderGroupOptions() {
   });
 }
 
+function syncPrefsUI() {
+  const settings = state.settings || L.DEFAULT_SETTINGS;
+  dom.sortSelect.value = settings.sortMode === 'frequency'
+    ? 'frequency'
+    : (settings.sortMode === 'auto' ? 'auto' : 'recency');
+  dom.prefAudio.checked = settings.audioSync === true;
+  if (dom.prefAutosort) dom.prefAutosort.checked = settings.autoSort !== false;
+  if (dom.learnedSummary) {
+    const learned = state.learned || {};
+    const hosts = learned.hostRules ? Object.keys(learned.hostRules).length : 0;
+    const keywords = learned.keywordRules ? Object.keys(learned.keywordRules).length : 0;
+    const groups = learned.groupStats ? Object.keys(learned.groupStats).length : 0;
+    dom.learnedSummary.textContent =
+      'Learned: ' + hosts + ' domain' + (hosts === 1 ? '' : 's') +
+      ', ' + keywords + ' keyword' + (keywords === 1 ? '' : 's') +
+      ', ' + groups + ' group' + (groups === 1 ? '' : 's');
+  }
+}
+
+async function runAutoGroup() {
+  const res = await runOp({ kind: 'autoSort' });
+  if (!res) return;
+  if (res.sortedCount > 0) {
+    toast('Auto-grouped ' + res.sortedCount + ' site' + (res.sortedCount === 1 ? '' : 's') + ' (marked Auto)');
+  } else {
+    toast('No ungrouped sites matched yet');
+  }
+}
+
+function makeAutoGroupButton() {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'mini-btn group-action';
+  btn.textContent = 'Auto group';
+  btn.title = 'Use your learned preferences to automatically group ungrouped sites';
+  btn.addEventListener('click', runAutoGroup);
+  return btn;
+}
+
 function render() {
   renderGroupOptions();
+  syncPrefsUI();
+  updateNotice();
 
   const query = dom.search.value;
   const group = dom.groupFilter.value;
-  const visible = L.filterSites(state.sites, { query: query, group: group });
+  const sortMode = state.settings ? state.settings.sortMode : 'recency';
+  const visible = L.filterSites(state.sites, { query: query, group: group, sortMode: sortMode, learned: state.learned });
 
-  dom.list.textContent = '';
+  const frag = document.createDocumentFragment();
   dom.count.textContent = String(state.sites.length);
   dom.dangerZone.hidden = state.sites.length === 0;
 
@@ -251,7 +371,10 @@ function render() {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.textContent = 'Nothing on the shelf yet. Add your first site above.';
-    dom.list.appendChild(empty);
+    frag.appendChild(empty);
+    dom.list.textContent = '';
+    dom.list.appendChild(frag);
+    dom.moreWrap.hidden = true;
     return;
   }
 
@@ -259,28 +382,58 @@ function render() {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.textContent = 'No sites match that search.';
-    dom.list.appendChild(empty);
+    frag.appendChild(empty);
+    dom.list.textContent = '';
+    dom.list.appendChild(frag);
+    dom.moreWrap.hidden = true;
     return;
   }
 
-  // Group headings when browsing the whole shelf without a search.
+  const shown = visible.slice(0, renderLimit);
+  const remaining = visible.length - shown.length;
+
   if (!query.trim() && !group) {
     const order = [];
     const buckets = new Map();
-    visible.forEach((site) => {
+    shown.forEach((site) => {
       const key = site.group || '';
-      if (!buckets.has(key)) { buckets.set(key, []); order.push(key); }
-      buckets.get(key).push(site);
+      const bucketKey = key.toLowerCase();
+      if (!buckets.has(bucketKey)) {
+        buckets.set(bucketKey, { label: key || 'Ungrouped', items: [] });
+        order.push(bucketKey);
+      }
+      buckets.get(bucketKey).items.push(site);
     });
-    order.forEach((key) => {
+    order.forEach((bucketKey) => {
+      const bucket = buckets.get(bucketKey);
       const label = document.createElement('div');
       label.className = 'group-label';
-      label.textContent = key || 'Ungrouped';
-      dom.list.appendChild(label);
-      buckets.get(key).forEach((site) => dom.list.appendChild(buildRow(site)));
+      label.textContent = bucket.label;
+      if (bucketKey === '') {
+        label.appendChild(makeAutoGroupButton());
+      }
+      frag.appendChild(label);
+      bucket.items.forEach((site) => frag.appendChild(buildRow(site)));
     });
   } else {
-    visible.forEach((site) => dom.list.appendChild(buildRow(site)));
+    if (group === '__none__') {
+      const label = document.createElement('div');
+      label.className = 'group-label';
+      label.textContent = 'Ungrouped';
+      label.appendChild(makeAutoGroupButton());
+      frag.appendChild(label);
+    }
+    shown.forEach((site) => frag.appendChild(buildRow(site)));
+  }
+
+  dom.list.textContent = '';
+  dom.list.appendChild(frag);
+
+  if (remaining > 0) {
+    dom.showMore.textContent = 'Show more (' + remaining + ' remaining)';
+    dom.moreWrap.hidden = false;
+  } else {
+    dom.moreWrap.hidden = true;
   }
 }
 
@@ -289,6 +442,7 @@ function render() {
 function resetForm() {
   editingId = null;
   dom.form.reset();
+  dom.priority.value = 'normal';
   dom.formTitle.textContent = 'Add a site';
   dom.submitBtn.textContent = 'Add to shelf';
   dom.cancelEdit.hidden = true;
@@ -301,6 +455,8 @@ function startEdit(site) {
   dom.title.value = site.title;
   dom.group.value = site.group || '';
   dom.note.value = site.note || '';
+  dom.tags.value = Array.isArray(site.tags) ? site.tags.join(', ') : '';
+  dom.priority.value = site.priority || 'normal';
   dom.formTitle.textContent = 'Edit site';
   dom.submitBtn.textContent = 'Save changes';
   dom.cancelEdit.hidden = false;
@@ -317,21 +473,21 @@ async function handleSubmit(event) {
     url: dom.url.value,
     title: dom.title.value,
     group: dom.group.value,
-    note: dom.note.value
+    note: dom.note.value,
+    tags: dom.tags.value,
+    priority: dom.priority.value
   };
 
-  const result = editingId
-    ? L.updateSite(state, editingId, input)
-    : L.addSite(state, input);
+  const wasEditing = Boolean(editingId);
+  const res = wasEditing
+    ? await runOp({ kind: 'update', id: editingId, patch: input })
+    : await runOp({ kind: 'add', input: input });
 
-  if (result.error) {
-    showError(result.error);
+  if (!res) {
     dom.url.focus();
     return;
   }
 
-  const wasEditing = Boolean(editingId);
-  await commit(result.state);
   resetForm();
   toast(wasEditing ? 'Changes saved' : 'Added to shelf');
 }
@@ -363,8 +519,8 @@ async function handleImportFile(event) {
   event.target.value = '';
   if (!file) return;
 
-  if (file.size > 5 * 1024 * 1024) {
-    showError('That file is too large (limit 5 MB).');
+  if (file.size > 10 * 1024 * 1024) {
+    showError('That file is too large (limit 10 MB).');
     return;
   }
 
@@ -372,27 +528,22 @@ async function handleImportFile(event) {
   try {
     text = await file.text();
   } catch (err) {
-    console.error('Could not read file:', err);
     showError('Could not read that file.');
     return;
   }
 
-  const result = L.importPayload(state, text);
-  if (!result.ok) {
-    showError(result.error);
-    return;
-  }
+  const result = await runOp({ kind: 'import', text: text });
+  if (!result) return;
 
-  await commit(result.state);
   const parts = [];
   if (result.added) parts.push(result.added + ' added');
-  if (result.merged) parts.push(result.merged + ' already on the shelf');
+  if (result.merged) parts.push(result.merged + ' merged');
   if (result.skipped) parts.push(result.skipped + ' skipped');
+  if (result.deferred) parts.push(result.deferred + ' deferred (cap reached)');
   toast(parts.length ? 'Import: ' + parts.join(', ') : 'Nothing to import');
 
-  if (result.errors.length) {
-    console.warn('Import skipped rows:', result.errors);
-    showError(result.skipped + ' row(s) were skipped. First problem: ' + result.errors[0]);
+  if (result.errors && result.errors.length) {
+    showError(result.skipped + ' row(s) skipped. First problem: ' + result.errors[0]);
   }
 }
 
@@ -403,7 +554,8 @@ async function clearAllSites() {
   );
   if (!ok) return;
 
-  await commit(L.emptyState());
+  const res = await runOp({ kind: 'clear' });
+  if (!res) return;
   resetForm();
   toast('Shelf cleared');
 }
@@ -412,82 +564,89 @@ async function clearAllSites() {
 
 dom.form.addEventListener('submit', handleSubmit);
 dom.cancelEdit.addEventListener('click', resetForm);
-dom.search.addEventListener('input', render);
-dom.groupFilter.addEventListener('change', render);
+
+dom.search.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    renderLimit = RENDER_BATCH;
+    render();
+  }, 120);
+});
+
+dom.groupFilter.addEventListener('change', () => {
+  renderLimit = RENDER_BATCH;
+  render();
+});
+
+dom.sortSelect.addEventListener('change', () => {
+  runOp({ kind: 'updateSettings', patch: { sortMode: dom.sortSelect.value } });
+});
+
+if (dom.autosortBtn) {
+  dom.autosortBtn.addEventListener('click', runAutoGroup);
+}
+
+if (dom.learnPresent) {
+  dom.learnPresent.addEventListener('click', async () => {
+    const res = await runOp({ kind: 'learnFromPresent' });
+    if (!res) return;
+    const s = res.summary || { hosts: 0, keywords: 0, groups: 0 };
+    if (res.sitesScanned > 0) {
+      toast('Learned from ' + res.sitesScanned + ' site' + (res.sitesScanned === 1 ? '' : 's') +
+        ' (' + s.hosts + ' domains, ' + s.keywords + ' keywords)');
+    } else {
+      toast('No grouped or tagged sites found to learn from yet');
+    }
+  });
+}
+
+if (dom.prefAutosort) {
+  dom.prefAutosort.addEventListener('change', () => {
+    runOp({ kind: 'updateSettings', patch: { autoSort: dom.prefAutosort.checked } });
+  });
+}
+
+if (dom.resetLearned) {
+  dom.resetLearned.addEventListener('click', async () => {
+    const ok = await confirmAction(
+      'Reset learned preferences?',
+      'Your saved sites and custom groups will stay intact, but auto-sort will forget learned domain/keyword rules.'
+    );
+    if (!ok) return;
+    const res = await runOp({ kind: 'resetLearned' });
+    if (res) toast('Learned preferences cleared');
+  });
+}
+
+dom.prefAudio.addEventListener('change', () => {
+  runOp({ kind: 'updateSettings', patch: { audioSync: dom.prefAudio.checked } });
+});
+
+dom.showMore.addEventListener('click', () => {
+  renderLimit += RENDER_BATCH;
+  render();
+});
+
 dom.exportBtn.addEventListener('click', exportSites);
 dom.importBtn.addEventListener('click', () => dom.importFile.click());
 dom.importFile.addEventListener('change', handleImportFile);
 dom.clearAll.addEventListener('click', clearAllSites);
 
-// Keep two open manager tabs in sync.
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.state) return;
-  const fresh = L.normalizeState(changes.state.newValue);
-  if (JSON.stringify(fresh) === JSON.stringify(state)) return;
-  state = fresh;
+// Keep multiple open surfaces in sync using cheap revision comparison.
+C.subscribe((rawState) => {
+  const normalized = L.normalizeState(rawState);
+  if (normalized.state.rev && normalized.state.rev === state.rev) return;
+  state = normalized.state;
+  lastReport = normalized.report;
   render();
+  refreshStorageMeter();
 });
-
-/* -------------------------------------------------------------- liquid glass */
-
-/**
- * Pointer-driven specular sheen across the unified glass menu.
- * Sets CSS custom properties so no layout or filter geometry is invalidated.
- */
-function attachGlassSheen(el) {
-  if (!el) return;
-  if (LG && typeof LG.prefersReducedMotion === 'function' && LG.prefersReducedMotion()) return;
-
-  let pending = null;
-  let rafId = null;
-
-  el.addEventListener('pointermove', (event) => {
-    pending = event;
-    if (rafId) return;
-    rafId = requestAnimationFrame(() => {
-      rafId = null;
-      if (!pending) return;
-      const rect = el.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const x = ((pending.clientX - rect.left) / rect.width) * 100;
-      const y = ((pending.clientY - rect.top) / rect.height) * 100;
-      el.style.setProperty('--sheen-x', x.toFixed(1) + '%');
-      el.style.setProperty('--sheen-y', y.toFixed(1) + '%');
-      pending = null;
-    });
-  });
-}
-
-/**
- * Give the unified glass menu a side-warping optical lens.
- *
- * Chromium only: attach() detects the engine and no-ops everywhere else, so the
- * menu falls back to clear glass with bezel highlights. The menu container is
- * transform-static; hover movement lives on .row instead, because a url()
- * backdrop-filter distorts its coordinate space when its element is scaled.
- */
-function initGlass() {
-  const menu = document.getElementById('menu-glass');
-  if (!menu) return;
-
-  attachGlassSheen(menu);
-
-  if (!LG || typeof LG.attach !== 'function') return;
-  const lens = LG.attach(menu, {
-    bezel: 56,
-    scale: 48,
-    curvature: 1.45,
-    cornerBias: 1.4
-  });
-  // Re-measure once the initial layout and fonts have settled.
-  window.setTimeout(() => lens.update(true), 260);
-}
 
 /* ------------------------------------------------------------------- init */
 
 (async function init() {
   state = await loadState();
   render();
+  refreshStorageMeter();
   dom.url.focus();
-  initGlass();
 })();

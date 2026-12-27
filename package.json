@@ -1,0 +1,10 @@
+{
+  "name": "site-shelf",
+  "version": "2.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "lint": "node scripts/lint.js",
+    "check": "npm run lint && npm test"
+  }
+}
