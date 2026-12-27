@@ -22,6 +22,7 @@
 
   var L = window.SiteLogic;
   var LG = window.LiquidGlass;
+  var C = window.ShelfClient;
   var MAX_CARDS = 300;
 
   var host = null;
@@ -62,18 +63,10 @@
   /* ------------------------------------------------------------- storage */
 
   function loadState() {
-    return new Promise(function (resolve) {
-      try {
-        chrome.storage.local.get('state', function (data) {
-          if (chrome.runtime.lastError) {
-            resolve(L.emptyState());
-            return;
-          }
-          resolve(L.normalizeState(data && data.state));
-        });
-      } catch (e) {
-        resolve(L.emptyState());
-      }
+    return C.readStorage('state').then(function (data) {
+      return L.normalizeState(data && data.state).state;
+    }).catch(function () {
+      return L.emptyState();
     });
   }
 
@@ -159,7 +152,7 @@
     card.appendChild(hostLabel);
 
     card.addEventListener('click', function () {
-      openUrl(site.url);
+      openUrl(site);
     });
 
     attachTilt(card);
@@ -217,7 +210,8 @@
       : state.sites.length + ' sites on your shelf';
 
     var query = ui.query ? ui.query.value : '';
-    var visible = L.filterSites(state.sites, { query: query, group: activeGroup });
+    var sortMode = state.settings ? state.settings.sortMode : 'recency';
+    var visible = L.filterSites(state.sites, { query: query, group: activeGroup, sortMode: sortMode, learned: state.learned });
     ui.grid.textContent = '';
 
     if (!state.sites.length) {
@@ -336,54 +330,38 @@
 
   /* -------------------------------------------------------------- actions */
 
-  function openUrl(url) {
-    try {
-      chrome.runtime.sendMessage({ type: 'shelf:open', url: url }, function () {
-        // The background page closes the overlay for us after opening.
-        if (chrome.runtime.lastError) {
-          // No background listener (e.g. preview): fall back to window.open.
-          window.open(url, '_blank', 'noopener');
-        }
-      });
-      close();
-    } catch (e) {
+  function openUrl(site) {
+    var url = site && site.url;
+    var siteId = site && site.id;
+    if (!url) return;
+    C.openSite(siteId, url).catch(function () {
+      // No background listener (e.g. preview): fall back to window.open.
       window.open(url, '_blank', 'noopener');
-      close();
-    }
+    });
+    close();
   }
 
   async function addCurrentTab() {
     if (!ui.addCurrent) return;
     ui.addCurrent.disabled = true;
     try {
-      var current = await new Promise(function (resolve) {
-        try {
-          chrome.runtime.sendMessage({ type: 'shelf:currentTab' }, function (response) {
-            resolve(chrome.runtime.lastError ? null : response);
-          });
-        } catch (e) {
-          resolve(null);
-        }
-      });
-
+      var current = await C.getCurrentTab();
       if (!current || !current.url) {
         toast('No page to add here.');
         return;
       }
 
-      var result = L.addSite(state, { url: current.url, title: current.title });
-      if (result.error) {
-        toast(result.error);
-        return;
-      }
-      state = result.state;
-      await new Promise(function (resolve) {
-        chrome.storage.local.set({ state: state }, resolve);
+      var res = await C.mutate({
+        kind: 'add',
+        input: { url: current.url, title: current.title || '' }
       });
+      state = res.state;
       ui.query.value = '';
       activeGroup = '';
       render();
-      toast('Added “' + result.site.title + '”');
+      toast('Added “' + res.site.title + '”');
+    } catch (e) {
+      toast((e && e.message) || 'Could not save this tab.');
     } finally {
       ui.addCurrent.disabled = false;
     }
@@ -611,10 +589,10 @@
 
   // Keep an open shelf in sync when the manager page edits the list.
   try {
-    chrome.storage.onChanged.addListener(function (changes, area) {
-      if (!isOpen || area !== 'local' || !changes.state) return;
-      var fresh = L.normalizeState(changes.state.newValue);
-      if (JSON.stringify(fresh) === JSON.stringify(state)) return;
+    C.subscribe(function (rawState) {
+      if (!isOpen) return;
+      var fresh = L.normalizeState(rawState).state;
+      if (fresh.rev && fresh.rev === state.rev) return;
       state = fresh;
       render();
     });

@@ -4,10 +4,12 @@
 (function () {
   const L = self.SiteLogic;
   const F = self.Favicon;
+  const C = self.ShelfClient;
   const MAX_CARDS = 300;
 
   const ui = {
     sub: document.getElementById('popup-sub'),
+    overlay: document.getElementById('popup-overlay'),
     manage: document.getElementById('popup-manage'),
     query: document.getElementById('popup-query'),
     chips: document.getElementById('popup-chips'),
@@ -20,6 +22,7 @@
   let state = L.emptyState();
   let activeGroup = '';
   let iconsOnly = false;
+  let pendingPref = null;
   let toastTimer = null;
   let waveRaf = null;
   let wavePending = null;
@@ -39,28 +42,22 @@
 
   /* ------------------------------------------------------------- storage */
 
-  function loadState() {
-    return new Promise((resolve) => {
-      chrome.storage.local.get(['state', 'iconsOnly'], (data) => {
-        if (chrome.runtime.lastError) {
-          resolve({ state: L.emptyState(), iconsOnly: false });
-          return;
-        }
-        resolve({
-          state: L.normalizeState(data && data.state),
-          iconsOnly: Boolean(data && data.iconsOnly)
-        });
-      });
-    });
+  async function loadState() {
+    const data = await C.readStorage(['state', 'iconsOnly']);
+    const raw = data && data.state;
+    const hasExplicit = Boolean(
+      raw && raw.settings && typeof raw.settings.iconsOnly === 'boolean'
+    );
+    const normalized = L.normalizeState(raw).state;
+    const pref = hasExplicit
+      ? raw.settings.iconsOnly
+      : Boolean(data && data.iconsOnly);
+    return { state: normalized, iconsOnly: pref };
   }
 
-  function saveState(next) {
-    return new Promise((resolve, reject) => {
-      chrome.storage.local.set({ state: next }, () => {
-        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
-        else resolve();
-      });
-    });
+  async function flushPendingPref() {
+    if (!pendingPref) return;
+    try { await pendingPref; } catch (_err) { /* handled in caller */ }
   }
 
   /* ------------------------------------------------------------------ ui */
@@ -102,10 +99,12 @@
     }
     try {
       stopTabAudioSync();
-      const next = L.recordUse(state, site.id);
-      state = next;
-      await saveState(next).catch(() => {});
-      await chrome.tabs.create({ url: site.url, active: true });
+      await flushPendingPref();
+      const ok = await C.openSite(site.id, site.url);
+      if (!ok) {
+        toast('Could not open that site.');
+        return;
+      }
       window.close();
     } catch (e) {
       toast('Could not open that site.');
@@ -113,27 +112,25 @@
   }
 
   async function openManager() {
-    const managerUrl = chrome.runtime.getURL('manager.html');
-    try {
-      const tabs = await chrome.tabs.query({ url: managerUrl });
-      if (tabs && tabs.length > 0) {
-        const existing = tabs[0];
-        await chrome.tabs.update(existing.id, { active: true });
-        if (existing.windowId != null) {
-          await chrome.windows.update(existing.windowId, { focused: true });
-        }
-        stopTabAudioSync();
-        window.close();
-        return;
-      }
-    } catch (e) { /* fall through */ }
-
-    try {
-      await chrome.runtime.openOptionsPage();
-    } catch (e) {
-      await chrome.tabs.create({ url: managerUrl, active: true });
-    }
     stopTabAudioSync();
+    await flushPendingPref();
+    try {
+      await C.openManager();
+    } catch (e) {
+      try { await chrome.runtime.openOptionsPage(); } catch (_err) { /* ignore */ }
+    }
+    window.close();
+  }
+
+  async function openOverlay() {
+    stopTabAudioSync();
+    await flushPendingPref();
+    try {
+      await C.toggleOverlay();
+    } catch (e) {
+      toast('Could not open overlay on this page.');
+      return;
+    }
     window.close();
   }
 
@@ -340,7 +337,8 @@
     updateSubtitle();
 
     const query = ui.query.value;
-    const visible = L.filterSites(state.sites, { query: query, group: activeGroup });
+    const sortMode = state.settings ? state.settings.sortMode : 'recency';
+    const visible = L.filterSites(state.sites, { query: query, group: activeGroup, sortMode: sortMode, learned: state.learned });
     ui.grid.textContent = '';
 
     if (!state.sites.length) {
@@ -364,27 +362,30 @@
   async function addCurrentTab() {
     ui.addCurrent.disabled = true;
     try {
-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      const tab = tabs && tabs[0];
+      let tab = null;
+      try {
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        tab = tabs && tabs[0];
+      } catch (e) {
+        tab = await C.getCurrentTab();
+      }
       if (!tab || !tab.url) {
         toast('Cannot read this tab.');
         return;
       }
 
-      const result = L.addSite(state, { url: tab.url, title: tab.title || '' });
-      if (result.error) {
-        toast(result.error);
-        return;
-      }
+      const res = await C.mutate({
+        kind: 'add',
+        input: { url: tab.url, title: tab.title || '' }
+      });
 
-      await saveState(result.state);
-      state = result.state;
+      state = res.state;
       ui.query.value = '';
       activeGroup = '';
       render();
-      toast('Added “' + result.site.title + '”');
+      toast('Added “' + res.site.title + '”');
     } catch (e) {
-      toast('Could not save this tab.');
+      toast((e && e.message) || 'Could not save this tab.');
     } finally {
       ui.addCurrent.disabled = false;
     }
@@ -511,14 +512,28 @@
     window.addEventListener('pagehide', stopTabAudioSync);
   }
 
+  if (ui.overlay) ui.overlay.addEventListener('click', openOverlay);
   ui.manage.addEventListener('click', openManager);
   ui.addCurrent.addEventListener('click', addCurrentTab);
   if (ui.iconsOnly) {
     ui.iconsOnly.addEventListener('click', () => {
-      iconsOnly = !iconsOnly;
+      const next = !iconsOnly;
+      iconsOnly = next;
       resetWave();
       render();
-      chrome.storage.local.set({ iconsOnly: iconsOnly });
+      const req = C.mutate({ kind: 'updateSettings', patch: { iconsOnly: next } })
+        .then((res) => {
+          state = res.state;
+        })
+        .catch((err) => {
+          iconsOnly = !next;
+          render();
+          toast((err && err.message) || 'Could not save setting.');
+        })
+        .finally(() => {
+          if (pendingPref === req) pendingPref = null;
+        });
+      pendingPref = req;
     });
   }
   ui.query.addEventListener('input', render);
@@ -573,21 +588,23 @@
     }
   });
 
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local') return;
-    let changed = false;
-    if (changes.state) {
-      const fresh = L.normalizeState(changes.state.newValue);
-      if (JSON.stringify(fresh) !== JSON.stringify(state)) {
-        state = fresh;
-        changed = true;
-      }
+  C.subscribe((rawState) => {
+    const hasExplicit = Boolean(
+      rawState && rawState.settings && typeof rawState.settings.iconsOnly === 'boolean'
+    );
+    const fresh = L.normalizeState(rawState).state;
+    if (fresh.rev && fresh.rev === state.rev) return;
+    state = fresh;
+    if (hasExplicit) {
+      iconsOnly = rawState.settings.iconsOnly;
     }
-    if (changes.iconsOnly && Boolean(changes.iconsOnly.newValue) !== iconsOnly) {
-      iconsOnly = Boolean(changes.iconsOnly.newValue);
-      changed = true;
+    render();
+    if (fresh.settings && fresh.settings.audioSync === true && !audioStream) {
+      startTabAudioSync();
+    } else if ((!fresh.settings || fresh.settings.audioSync !== true) && audioStream) {
+      stopTabAudioSync();
+      updateSubtitle();
     }
-    if (changed) render();
   });
 
   (async function init() {
@@ -596,6 +613,9 @@
     iconsOnly = loaded.iconsOnly;
     render();
     ui.query.focus();
-    startTabAudioSync();
+    // Tab audio sync is opt-in (default off) for privacy and performance.
+    if (state.settings && state.settings.audioSync === true) {
+      startTabAudioSync();
+    }
   })();
 })();

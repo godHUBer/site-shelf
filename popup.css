@@ -82,14 +82,12 @@ html, body {
   padding: 15px 16px 10px;
 }
 
-.popup-head-actions {
+.head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: none;
 }
-
-.popup-head-actions a { text-decoration: none; }
 
 .popup-brand {
   display: flex;
