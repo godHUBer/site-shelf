@@ -38,9 +38,18 @@
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: radial-gradient(120% 90% at 50% 0%, rgba(10, 14, 32, 0.42), rgba(4, 6, 16, 0.72) 72%);
+  background-color: rgba(4, 6, 16, 0.54);
+  background-image:
+    radial-gradient(60% 55% at 12% 12%, var(--th-glow-1, rgba(45, 108, 223, 0.34)) 0%, transparent 66%),
+    radial-gradient(58% 52% at 88% 82%, var(--th-glow-2, rgba(123, 63, 228, 0.30)) 0%, transparent 66%),
+    radial-gradient(120% 90% at 50% 0%, rgba(10, 14, 32, 0.34), rgba(4, 6, 16, 0.68) 76%);
   opacity: 0;
   transition: opacity 180ms ease;
+}
+
+.shelf-layer[data-bg-effect="caustics"] .shelf-scrim {
+  background-color: rgba(4, 6, 16, 0.42);
+  background-image: radial-gradient(120% 90% at 50% 0%, rgba(10, 14, 32, 0.25), rgba(4, 6, 16, 0.62) 76%);
 }
 
 .shelf-layer[data-state="open"] .shelf-scrim,

@@ -702,6 +702,26 @@ h1 {
   position: absolute;
 }
 
+.theme-preview .shelf-webgl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+html[data-bg-effect="caustics"] body > .shelf-webgl {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
 .tp-panel {
   position: relative;
   z-index: 1;

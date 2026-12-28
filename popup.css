@@ -73,6 +73,10 @@ html, body {
 }
 
 html[data-bg-effect="solid"] .aurora { display: none; }
+html[data-bg-effect="gradient"] .a1 { background: radial-gradient(circle, var(--th-glow-1-hex, #2d6cdf) 0%, transparent 70%); }
+html[data-bg-effect="gradient"] .a2 { background: radial-gradient(circle, var(--th-glow-2-hex, #7b3fe4) 0%, transparent 70%); }
+html[data-bg-effect="caustics"] .a1 { background: radial-gradient(circle, var(--th-caustic-1, #2d6cdf) 0%, transparent 70%); opacity: 0.62; }
+html[data-bg-effect="caustics"] .a2 { background: radial-gradient(circle, var(--th-caustic-2, #7b3fe4) 0%, transparent 70%); opacity: 0.62; }
 html[data-bg-effect="grid"] .popup-shell {
   background-image:
     linear-gradient(to right, rgba(145, 190, 255, 0.08) 1px, transparent 1px),

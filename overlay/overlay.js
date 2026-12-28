@@ -403,8 +403,43 @@
     }
   }
 
+  function causticColorsFromTheme() {
+    var TH = window.ShelfThemes || null;
+    var raw = state.settings && state.settings.theme;
+    var t = TH ? TH.sanitizeTheme(raw) : null;
+    return t ? {
+      deep: t.causticColor1 || t.bgAccent1,
+      mid: t.causticColor2 || t.bgAccent2,
+      hi: t.causticColor3 || t.accent
+    } : { deep: '#2d6cdf', mid: '#7b3fe4', hi: '#9fc0ff' };
+  }
+
+  function syncCaustics() {
+    if (!ui.layer || !isOpen) return;
+    // Only run WebGL shader when bgEffect is explicitly "caustics".
+    // "gradient" uses pure CSS theme gradients so the two look & perform distinctly.
+    var effect = (state.settings && state.settings.theme && state.settings.theme.bgEffect) || 'gradient';
+    var wantCaustics = effect === 'caustics';
+    if (wantCaustics && !reducedMotion.matches && !reducedTransparency.matches && window.ShelfWebGL) {
+      var colors = causticColorsFromTheme();
+      if (!webgl) {
+        try {
+          webgl = window.ShelfWebGL.create(ui.layer, colors);
+        } catch (e) {
+          webgl = null;
+        }
+      } else if (typeof webgl.setColors === 'function') {
+        webgl.setColors(colors);
+      }
+    } else if (webgl) {
+      try { webgl.destroy(); } catch (e) { /* ignore */ }
+      webgl = null;
+    }
+  }
+
   function render() {
     applyCurrentTheme();
+    syncCaustics();
     syncIconModeUI();
     renderChips();
 
@@ -876,19 +911,7 @@
     host.style.pointerEvents = 'auto';
     ui.layer.setAttribute('aria-hidden', 'false');
     ui.layer.dataset.state = 'open';
-    var wantCaustics = !state.settings || !state.settings.theme ||
-      state.settings.theme.bgEffect === 'caustics' ||
-      state.settings.theme.bgEffect === 'gradient';
-    if (wantCaustics && !reducedMotion.matches && !reducedTransparency.matches && !webgl && window.ShelfWebGL) {
-      try {
-        webgl = window.ShelfWebGL.create(ui.layer);
-      } catch (e) {
-        webgl = null;
-      }
-    } else if (!wantCaustics && webgl) {
-      try { webgl.destroy(); } catch (e) { /* ignore */ }
-      webgl = null;
-    }
+    syncCaustics();
     ui.query.focus();
   }
 

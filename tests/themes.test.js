@@ -108,4 +108,16 @@ test('custom theme persists in state.settings.theme via mutation gateway', async
   const vars = TH.toCssVars(storage.store.state.settings.theme);
   assert.equal(vars['--th-bg'], '#0b1020');
   assert.equal(vars['--th-accent'], '#22d3ee');
+  assert.equal(vars['--th-caustic-3'], '#22d3ee');
+
+  const causticCustom = TH.sanitizeTheme({
+    bgEffect: 'caustics',
+    causticColor1: '#ff3366',
+    causticColor2: '#7700ff',
+    causticColor3: '#ffee55'
+  });
+  const cVars = TH.toCssVars(causticCustom);
+  assert.equal(cVars['--th-caustic-1'], '#ff3366');
+  assert.equal(cVars['--th-caustic-2'], '#7700ff');
+  assert.equal(cVars['--th-caustic-3'], '#ffee55');
 });

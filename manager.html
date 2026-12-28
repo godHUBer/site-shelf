@@ -169,14 +169,20 @@
               <label class="th-select">
                 <span>Background effect</span>
                 <select id="th-bg-effect">
-                  <option value="gradient">Ambient gradient</option>
-                  <option value="caustics">Math caustics (overlay)</option>
+                  <option value="gradient">Ambient gradient (CSS)</option>
+                  <option value="caustics">Math caustics (WebGL)</option>
                   <option value="grid">Optical grid</option>
                   <option value="dots">Dot matrix</option>
                   <option value="emojis">Emoji background</option>
                   <option value="solid">Solid flat</option>
                 </select>
               </label>
+            </div>
+
+            <div class="theme-grid theme-caustic-colors" id="theme-caustic-colors">
+              <label class="th-field"><span>Caustic deep</span><input id="th-caustic1" type="color"></label>
+              <label class="th-field"><span>Caustic mid</span><input id="th-caustic2" type="color"></label>
+              <label class="th-field"><span>Caustic highlight</span><input id="th-caustic3" type="color"></label>
             </div>
 
             <div class="theme-emoji-box">
@@ -302,6 +308,7 @@
   <script src="shared/sites.js"></script>
   <script src="shared/nlp.js"></script>
   <script src="shared/themes.js"></script>
+  <script src="overlay/webgl-bg.js"></script>
   <script src="shared/favicon.js"></script>
   <script src="shared/ui-client.js"></script>
   <script src="manager.js"></script>

@@ -70,6 +70,10 @@ const dom = {
   thBlurVal: document.getElementById('th-blur-val'),
   thCardStyle: document.getElementById('th-card-style'),
   thBgEffect: document.getElementById('th-bg-effect'),
+  thCausticBox: document.getElementById('theme-caustic-colors'),
+  thCaustic1: document.getElementById('th-caustic1'),
+  thCaustic2: document.getElementById('th-caustic2'),
+  thCaustic3: document.getElementById('th-caustic3'),
   thEmojiOverlay: document.getElementById('th-emoji-overlay'),
   thEmojis: document.getElementById('th-emojis'),
   emojiPacks: document.getElementById('emoji-packs'),
@@ -100,6 +104,8 @@ let searchTimer = null;
 let toastTimer = null;
 let ctxSite = null;
 let draftTheme = TH ? TH.defaultTheme() : null;
+let bgWebgl = null;
+let previewWebgl = null;
 
 /* ---------------------------------------------------------------- storage */
 
@@ -838,13 +844,39 @@ C.subscribe((rawState) => {
 
 /* ---------------------------------------------------------- theme studio */
 
+function syncCausticsLayer(host, instanceRef, theme, active) {
+  if (!host || !window.ShelfWebGL) return null;
+  if (!active) {
+    if (instanceRef) {
+      try { instanceRef.destroy(); } catch (_err) { /* ignore */ }
+    }
+    return null;
+  }
+  const colors = {
+    deep: theme.causticColor1 || theme.bgAccent1,
+    mid: theme.causticColor2 || theme.bgAccent2,
+    hi: theme.causticColor3 || theme.accent
+  };
+  if (!instanceRef) {
+    try { return window.ShelfWebGL.create(host, colors); } catch (_err) { return null; }
+  }
+  if (typeof instanceRef.setColors === 'function') instanceRef.setColors(colors);
+  return instanceRef;
+}
+
 function applyLiveTheme(theme) {
   if (!TH || !theme) return;
   const clean = TH.applyTheme(theme, document.documentElement);
   TH.mountEmojiLayer(document.body, clean);
+  const wantCaustics = clean.bgEffect === 'caustics';
+  bgWebgl = syncCausticsLayer(document.body, bgWebgl, clean, wantCaustics);
   if (dom.themePreview) {
     TH.applyTheme(clean, dom.themePreview);
     TH.mountEmojiLayer(dom.themePreview, clean);
+    previewWebgl = syncCausticsLayer(dom.themePreview, previewWebgl, clean, wantCaustics);
+  }
+  if (dom.thCausticBox) {
+    dom.thCausticBox.hidden = !wantCaustics;
   }
 }
 
@@ -867,6 +899,9 @@ function syncThemeControls(theme) {
   dom.thBlurVal.textContent = t.blur + 'px';
   dom.thCardStyle.value = t.cardStyle;
   dom.thBgEffect.value = t.bgEffect;
+  if (dom.thCaustic1) dom.thCaustic1.value = t.causticColor1;
+  if (dom.thCaustic2) dom.thCaustic2.value = t.causticColor2;
+  if (dom.thCaustic3) dom.thCaustic3.value = t.causticColor3;
   dom.thEmojiOverlay.checked = t.emojiOverlay === true || t.bgEffect === 'emojis';
   dom.thEmojis.value = t.emojis;
   dom.thEmojiStyle.value = t.emojiStyle;
@@ -896,6 +931,9 @@ function readDraftFromControls() {
     blur: Number(dom.thBlur.value),
     cardStyle: dom.thCardStyle.value,
     bgEffect: dom.thBgEffect.value,
+    causticColor1: dom.thCaustic1 ? dom.thCaustic1.value : dom.thGlow1.value,
+    causticColor2: dom.thCaustic2 ? dom.thCaustic2.value : dom.thGlow2.value,
+    causticColor3: dom.thCaustic3 ? dom.thCaustic3.value : dom.thAccent.value,
     emojis: dom.thEmojis.value,
     emojiOverlay: dom.thEmojiOverlay.checked || dom.thBgEffect.value === 'emojis',
     emojiStyle: dom.thEmojiStyle.value,
@@ -948,7 +986,8 @@ function initThemeStudio() {
   const liveInputs = [
     dom.thBg, dom.thGlow1, dom.thGlow2, dom.thSurface, dom.thAccent, dom.thInk,
     dom.thHigh, dom.thLow, dom.thOpacity, dom.thRadius, dom.thBlur, dom.thCardStyle,
-    dom.thBgEffect, dom.thEmojiOverlay, dom.thEmojis, dom.thEmojiStyle,
+    dom.thBgEffect, dom.thCaustic1, dom.thCaustic2, dom.thCaustic3,
+    dom.thEmojiOverlay, dom.thEmojis, dom.thEmojiStyle,
     dom.thEmojiDensity, dom.thEmojiSpeed, dom.thEmojiSize, dom.thEmojiOpacity
   ];
   liveInputs.forEach((el) => {
