@@ -34,7 +34,7 @@
           <path d="M15.5 15.5 21 21"></path>
         </svg>
         <label class="sr-only" for="shelf-query">Search sites</label>
-        <input id="shelf-query" type="search" placeholder="Search your shelf" autocomplete="off" spellcheck="false">
+        <input id="shelf-query" type="search" placeholder="Search or ask (e.g. unused python)" autocomplete="off" spellcheck="false" title="Natural-language search with TF-IDF &amp; fuzzy matching. Press Enter on commands like: move unused python to Learning, archive unused, sort recently opened">
         <kbd class="shelf-kbd" id="shelf-esc-hint">esc</kbd>
       </div>
 

@@ -39,7 +39,8 @@
     layout: 'grid',
     audioSync: false,
     iconsOnly: false,
-    autoSort: true
+    autoSort: true,
+    theme: null
   };
 
   // Schemes we must never store or open. Anything else that is not http(s) is
@@ -68,13 +69,15 @@
     var sortMode = src.sortMode === 'frequency'
       ? 'frequency'
       : (src.sortMode === 'auto' ? 'auto' : 'recency');
+    var theme = src.theme && typeof src.theme === 'object' ? Object.assign({}, src.theme) : null;
     return {
       sortMode: sortMode,
       cap: cap,
       layout: src.layout === 'list' ? 'list' : 'grid',
       audioSync: src.audioSync === true,
       iconsOnly: src.iconsOnly === true,
-      autoSort: src.autoSort !== false
+      autoSort: src.autoSort !== false,
+      theme: theme
     };
   }
 

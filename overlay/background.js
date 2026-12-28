@@ -11,7 +11,7 @@
 'use strict';
 
 if (typeof importScripts === 'function' && typeof self !== 'undefined' && !self.SiteLogic) {
-  importScripts('/shared/sites.js', '/shared/migrations.js', '/shared/autosort.js');
+  importScripts('/shared/sites.js', '/shared/migrations.js', '/shared/autosort.js', '/shared/nlp.js', '/shared/themes.js');
 }
 
 const MSG = {
@@ -29,7 +29,7 @@ const BACKUP_PREFIX = 'shelf:backup:';
 
 /* ----------------------------------------------------------- mutation ops */
 
-function buildOps(logic, autoSort) {
+function buildOps(logic, autoSort, nlp) {
   return {
     add(state, op) {
       const input = op.input || {};
@@ -141,6 +141,138 @@ function buildOps(logic, autoSort) {
         state: Object.assign({}, state, { learned: autoSort.emptyLearned() })
       };
     },
+    learnVocab(state, op) {
+      if (!nlp) return { error: 'NLP module unavailable.' };
+      const phrase = String(op.phrase || '').trim();
+      const targetGroup = String(op.targetGroup || '').trim();
+      if (!phrase || !targetGroup) return { error: 'Enter both a phrase and a target group.' };
+      return {
+        state: Object.assign({}, state, {
+          learned: nlp.learnVocab(state.learned, phrase, targetGroup)
+        })
+      };
+    },
+    removeVocab(state, op) {
+      if (!nlp) return { error: 'NLP module unavailable.' };
+      return {
+        state: Object.assign({}, state, {
+          learned: nlp.removeVocab(state.learned, op.phrase)
+        })
+      };
+    },
+    nlpExecute(state, op) {
+      if (!nlp) return { error: 'NLP module unavailable.' };
+      const res = nlp.query(state.sites, op.text, state.learned, op.now);
+      const parsed = res.parsed;
+      const matched = res.sites;
+      const matchedIds = new Set(matched.map((s) => s.id));
+      const now = typeof op.now === 'number' ? op.now : Date.now();
+
+      if (parsed.intent === 'search') {
+        return { intent: 'search', parsed, matchedIds: Array.from(matchedIds), affectedCount: matched.length };
+      }
+
+      if (parsed.intent === 'sort' && parsed.action && parsed.action.sortMode) {
+        return {
+          state: logic.updateSettings(state, { sortMode: parsed.action.sortMode }),
+          intent: 'sort',
+          parsed,
+          affectedCount: 1
+        };
+      }
+
+      if (parsed.intent === 'dedupe') {
+        const seen = new Set();
+        const kept = [];
+        let removed = 0;
+        for (const s of state.sites) {
+          const key = logic.dedupeKey(s.url);
+          if (seen.has(key)) { removed++; continue; }
+          seen.add(key);
+          kept.push(s);
+        }
+        return {
+          state: Object.assign({}, state, { sites: kept }),
+          intent: 'dedupe',
+          parsed,
+          affectedCount: removed
+        };
+      }
+
+      if (parsed.intent === 'move' && parsed.action && parsed.action.targetGroup) {
+        const target = parsed.action.targetGroup;
+        let learned = state.learned;
+        let affected = 0;
+        const sites = state.sites.map((s) => {
+          if (!matchedIds.has(s.id)) return s;
+          affected++;
+          const updated = Object.assign({}, s, {
+            group: target,
+            autoSorted: false,
+            autoSortReason: '',
+            autoSortFields: [],
+            autoSortedAt: 0,
+            autoLocked: true,
+            updatedAt: now
+          });
+          if (autoSort) learned = autoSort.learnFromSite(learned, updated, now);
+          return updated;
+        });
+        return {
+          state: Object.assign({}, state, { sites, learned }),
+          intent: 'move',
+          parsed,
+          targetGroup: target,
+          affectedCount: affected
+        };
+      }
+
+      if (parsed.intent === 'archive' || parsed.intent === 'unarchive') {
+        const flag = parsed.intent === 'archive';
+        let affected = 0;
+        const sites = state.sites.map((s) => {
+          if (!matchedIds.has(s.id)) return s;
+          if (s.archived === flag) return s;
+          affected++;
+          return Object.assign({}, s, { archived: flag, updatedAt: now });
+        });
+        return {
+          state: Object.assign({}, state, { sites }),
+          intent: parsed.intent,
+          parsed,
+          affectedCount: affected
+        };
+      }
+
+      if (parsed.intent === 'pin' || parsed.intent === 'unpin') {
+        const flag = parsed.intent === 'pin';
+        let affected = 0;
+        const sites = state.sites.map((s) => {
+          if (!matchedIds.has(s.id)) return s;
+          if (Boolean(s.pinned) === flag) return s;
+          affected++;
+          return Object.assign({}, s, { pinned: flag, updatedAt: now });
+        });
+        return {
+          state: Object.assign({}, state, { sites }),
+          intent: parsed.intent,
+          parsed,
+          affectedCount: affected
+        };
+      }
+
+      if (parsed.intent === 'delete') {
+        const kept = state.sites.filter((s) => !matchedIds.has(s.id));
+        return {
+          state: Object.assign({}, state, { sites: kept }),
+          intent: 'delete',
+          parsed,
+          affectedCount: state.sites.length - kept.length
+        };
+      }
+
+      return { intent: parsed.intent, parsed, affectedCount: 0 };
+    },
     import(state, op) {
       const res = logic.importPayload(state, op.text);
       if (!res.ok) return { error: res.error };
@@ -172,8 +304,8 @@ function buildOps(logic, autoSort) {
  * Create a serialized single-writer mutation gateway.
  * Exported for concurrency testing in Node without needing a real browser.
  */
-function createGateway(storage, logic, migrations, locksApi, autoSort) {
-  const ops = buildOps(logic, autoSort || null);
+function createGateway(storage, logic, migrations, locksApi, autoSort, nlp) {
+  const ops = buildOps(logic, autoSort || null, nlp || null);
   let queue = Promise.resolve();
 
   function withLock(task) {
@@ -267,12 +399,14 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
   const logic = self.SiteLogic;
   const migrations = self.SiteMigrations;
   const autoSort = self.AutoSort || null;
+  const nlp = self.SiteNLP || null;
   const gateway = createGateway(
     chrome.storage.local,
     logic,
     migrations,
     typeof navigator !== 'undefined' ? navigator.locks : null,
-    autoSort
+    autoSort,
+    nlp
   );
 
   // Coalesce concurrent injections per tab with a Promise instead of a Set.
@@ -349,6 +483,8 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
         files: [
           'overlay/content.js',
           'shared/sites.js',
+          'shared/nlp.js',
+          'shared/themes.js',
           'shared/favicon.js',
           'shared/ui-client.js',
           'overlay/template.js',

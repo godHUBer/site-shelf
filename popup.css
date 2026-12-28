@@ -19,10 +19,73 @@ html, body {
   padding: 0;
   width: 430px;
   overflow: hidden;
-  background: #060914;
-  color: var(--ink);
+  background: var(--th-bg, #060914);
+  color: var(--th-ink, var(--ink));
   font: 13.5px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+.th-emoji-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.th-emoji-layer[data-style="tiled"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+
+.th-emoji-item {
+  position: absolute;
+  font-size: var(--th-emoji-size, 22px);
+  opacity: var(--th-emoji-opacity, 0.22);
+  user-select: none;
+  line-height: 1;
+}
+
+.th-emoji-layer[data-style="tiled"] .th-emoji-item { position: static; }
+.th-emoji-layer[data-style="float"] .th-emoji-item { animation: th-emoji-float var(--th-emoji-dur, 20s) ease-in-out infinite; }
+.th-emoji-layer[data-style="rain"] .th-emoji-item { animation: th-emoji-rain var(--th-emoji-dur, 18s) linear infinite; }
+.th-emoji-layer[data-style="orbit"] .th-emoji-item { animation: th-emoji-orbit var(--th-emoji-dur, 22s) linear infinite; }
+.th-emoji-layer[data-speed="still"] .th-emoji-item { animation: none !important; }
+
+@keyframes th-emoji-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50%      { transform: translate3d(10px, -16px, 0) rotate(10deg); }
+}
+
+@keyframes th-emoji-rain {
+  0%   { transform: translate3d(0, -18vh, 0) rotate(0deg); }
+  100% { transform: translate3d(12px, 110vh, 0) rotate(22deg); }
+}
+
+@keyframes th-emoji-orbit {
+  0%   { transform: rotate(0deg) translateX(16px) rotate(0deg); }
+  100% { transform: rotate(360deg) translateX(16px) rotate(-360deg); }
+}
+
+html[data-bg-effect="solid"] .aurora { display: none; }
+html[data-bg-effect="gradient"] .a1 { background: radial-gradient(circle, var(--th-glow-1-hex, #2d6cdf) 0%, transparent 70%); }
+html[data-bg-effect="gradient"] .a2 { background: radial-gradient(circle, var(--th-glow-2-hex, #7b3fe4) 0%, transparent 70%); }
+html[data-bg-effect="caustics"] .a1 { background: radial-gradient(circle, var(--th-caustic-1, #2d6cdf) 0%, transparent 70%); opacity: 0.62; }
+html[data-bg-effect="caustics"] .a2 { background: radial-gradient(circle, var(--th-caustic-2, #7b3fe4) 0%, transparent 70%); opacity: 0.62; }
+html[data-bg-effect="grid"] .popup-shell {
+  background-image:
+    linear-gradient(to right, rgba(145, 190, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(145, 190, 255, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+html[data-bg-effect="dots"] .popup-shell {
+  background-image: radial-gradient(rgba(145, 190, 255, 0.20) 1.1px, transparent 1.1px);
+  background-size: 20px 20px;
 }
 
 /* ---------------------------------------------------------- atmosphere */
@@ -485,10 +548,10 @@ body.audio-synced .site-card:focus-visible::after {
 .site-card[data-priority="high"]::after {
   background-image:
     linear-gradient(158deg, rgba(28, 16, 10, 0.95), rgba(14, 9, 8, 0.99)),
-    linear-gradient(158deg, rgba(251, 146, 60, 0.62), rgba(234, 88, 12, 0.30));
+    linear-gradient(158deg, var(--th-high-border, rgba(251, 146, 60, 0.62)), var(--th-high-glow, rgba(234, 88, 12, 0.30)));
   box-shadow:
     inset 0 1px 0 rgba(253, 186, 116, 0.22),
-    0 6px 18px rgba(234, 88, 12, 0.28);
+    0 6px 18px var(--th-high-glow, rgba(234, 88, 12, 0.28));
 }
 
 .site-card[data-priority="high"]:hover::before,
@@ -535,10 +598,10 @@ body.audio-synced .site-card:focus-visible::after {
 .site-card[data-priority="low"]::after {
   background-image:
     linear-gradient(158deg, rgba(24, 21, 10, 0.95), rgba(12, 11, 8, 0.99)),
-    linear-gradient(158deg, rgba(250, 204, 21, 0.56), rgba(202, 138, 4, 0.26));
+    linear-gradient(158deg, var(--th-low-border, rgba(250, 204, 21, 0.56)), var(--th-low-glow, rgba(202, 138, 4, 0.26)));
   box-shadow:
     inset 0 1px 0 rgba(254, 240, 138, 0.20),
-    0 6px 18px rgba(202, 138, 4, 0.24);
+    0 6px 18px var(--th-low-glow, rgba(202, 138, 4, 0.24));
 }
 
 .site-card[data-priority="low"]:hover::before,

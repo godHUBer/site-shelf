@@ -3,16 +3,12 @@
  *
  * Uses a single-octave smooth value noise warp combined with layered analytical
  * sine/cosine caustic interference instead of heavy multi-octave FBM loops.
- *
- * Built to stay smooth and frugal:
- *   - renders at 0.35x viewport resolution (upscaled smoothly by CSS)
- *   - capped at ~30 FPS (slow organic motion looks identical, half the work)
- *   - premultiplied alpha blending (no expensive mix-blend-mode: screen pass)
- *   - pauses when tab is hidden, skips under reduced-motion/transparency
- *   - releases WebGL context immediately on destroy()
+ * Supports live theme colors via setColors({ deep, mid, hi }).
  */
 (function () {
   'use strict';
+
+  var HEX_RE = /^#[0-9a-f]{6}$/i;
 
   var VERT = [
     'attribute vec2 aPos;',
@@ -23,15 +19,16 @@
     'precision mediump float;',
     'uniform vec2 uRes;',
     'uniform float uTime;',
+    'uniform vec3 uDeep;',
+    'uniform vec3 uMid;',
+    'uniform vec3 uHi;',
     '',
-    '// Continuous 2D hash in [0, 1)',
     'float hash21(vec2 p) {',
     '  p = fract(p * vec2(123.34, 456.21));',
     '  p += dot(p, p + 45.32);',
     '  return fract(p.x * p.y);',
     '}',
     '',
-    '// Smooth single-octave value noise (4 taps, zero gradients)',
     'float vnoise(vec2 p) {',
     '  vec2 i = floor(p);',
     '  vec2 f = fract(p);',
@@ -45,32 +42,34 @@
     '',
     'void main() {',
     '  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / max(1.0, min(uRes.x, uRes.y));',
-    '  float t = uTime * 0.28;',
+    '  float t = uTime * 0.30;',
     '',
-    '  // Organic domain warp from mathematical value noise',
     '  float n = vnoise(uv * 2.4 + vec2(t * 0.45, -t * 0.35));',
     '  vec2 p = uv * 2.6 + (n - 0.5) * 1.15;',
     '',
-    '  // Layered analytical sine/cosine wave interference for caustic filaments',
     '  float w1 = sin(p.x * 1.7 + sin(p.y * 1.4 + t));',
     '  float w2 = cos(p.y * 1.9 - cos(p.x * 1.3 - t * 0.85));',
     '  float w3 = sin((p.x + p.y) * 1.2 + t * 0.7 + n * 3.14159);',
     '  float ridge = 1.0 - abs(w1 + w2 * 0.75 + w3 * 0.55) / 2.3;',
     '  float caustic = ridge * ridge * ridge;',
     '',
-    '  // Cool indigo/cyan palette matching the glass overlay',
-    '  vec3 deep = vec3(0.08, 0.16, 0.44);',
-    '  vec3 mid = vec3(0.24, 0.50, 0.94);',
-    '  vec3 hi = vec3(0.68, 0.89, 1.0);',
-    '  vec3 col = mix(deep, mid, smoothstep(0.10, 0.68, caustic));',
-    '  col = mix(col, hi, smoothstep(0.62, 1.0, caustic));',
+    '  vec3 col = mix(uDeep, uMid, smoothstep(0.08, 0.64, caustic));',
+    '  col = mix(col, uHi, smoothstep(0.58, 1.0, caustic));',
     '',
-    '  // Soft radial falloff toward screen edges',
-    '  float vig = smoothstep(1.35, 0.15, length(uv));',
-    '  float alpha = (0.12 + caustic * 0.40) * vig;',
+    '  float vig = smoothstep(1.38, 0.14, length(uv));',
+    '  float alpha = (0.14 + caustic * 0.48) * vig;',
     '  gl_FragColor = vec4(col * alpha, alpha);',
     '}'
   ].join('\n');
+
+  function hexToVec3(hex, fallback) {
+    var clean = typeof hex === 'string' && HEX_RE.test(hex.trim()) ? hex.trim() : fallback;
+    return [
+      parseInt(clean.slice(1, 3), 16) / 255,
+      parseInt(clean.slice(3, 5), 16) / 255,
+      parseInt(clean.slice(5, 7), 16) / 255
+    ];
+  }
 
   function compile(gl, type, source) {
     var shader = gl.createShader(type);
@@ -85,15 +84,15 @@
     return shader;
   }
 
-  function create(container) {
+  function create(container, initialColors) {
     if (!container || typeof container.appendChild !== 'function') {
-      return { destroy: function () {} };
+      return { setColors: function () {}, destroy: function () {} };
     }
 
     var canvas = document.createElement('canvas');
     canvas.className = 'shelf-webgl';
     canvas.setAttribute('aria-hidden', 'true');
-    container.appendChild(canvas);
+    container.insertBefore(canvas, container.firstChild || null);
 
     var gl = null;
     try {
@@ -113,14 +112,14 @@
 
     if (!gl) {
       canvas.remove();
-      return { destroy: function () {} };
+      return { setColors: function () {}, destroy: function () {} };
     }
 
     var vs = compile(gl, gl.VERTEX_SHADER, VERT);
     var fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
     if (!vs || !fs) {
       canvas.remove();
-      return { destroy: function () {} };
+      return { setColors: function () {}, destroy: function () {} };
     }
 
     var program = gl.createProgram();
@@ -130,7 +129,7 @@
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       console.warn('[Site Shelf] program link failed:', gl.getProgramInfoLog(program));
       canvas.remove();
-      return { destroy: function () {} };
+      return { setColors: function () {}, destroy: function () {} };
     }
 
     gl.useProgram(program);
@@ -148,9 +147,29 @@
 
     var uRes = gl.getUniformLocation(program, 'uRes');
     var uTime = gl.getUniformLocation(program, 'uTime');
+    var uDeep = gl.getUniformLocation(program, 'uDeep');
+    var uMid = gl.getUniformLocation(program, 'uMid');
+    var uHi = gl.getUniformLocation(program, 'uHi');
 
-    var RES_SCALE = 0.35; // low internal res = ~10-20x fewer pixels, velvety smooth upscale
-    var FRAME_MS = 33;    // ~30 FPS cap
+    var deepVec = [0.18, 0.42, 0.87];
+    var midVec = [0.48, 0.25, 0.89];
+    var hiVec = [0.62, 0.75, 1.0];
+
+    function setColors(colors) {
+      var c = colors || {};
+      deepVec = hexToVec3(c.deep, '#2d6cdf');
+      midVec = hexToVec3(c.mid, '#7b3fe4');
+      hiVec = hexToVec3(c.hi, '#9fc0ff');
+      if (!destroyed) {
+        gl.useProgram(program);
+        gl.uniform3f(uDeep, deepVec[0], deepVec[1], deepVec[2]);
+        gl.uniform3f(uMid, midVec[0], midVec[1], midVec[2]);
+        gl.uniform3f(uHi, hiVec[0], hiVec[1], hiVec[2]);
+      }
+    }
+
+    var RES_SCALE = 0.35;
+    var FRAME_MS = 33;
     var rafId = null;
     var start = performance.now();
     var lastDraw = 0;
@@ -158,9 +177,13 @@
     var destroyed = false;
     var slowCount = 0;
 
+    setColors(initialColors);
+
     function resize() {
-      var w = Math.max(64, Math.round(window.innerWidth * RES_SCALE));
-      var h = Math.max(64, Math.round(window.innerHeight * RES_SCALE));
+      var cw = container.clientWidth || window.innerWidth || 800;
+      var ch = container.clientHeight || window.innerHeight || 600;
+      var w = Math.max(64, Math.round(cw * RES_SCALE));
+      var h = Math.max(64, Math.round(ch * RES_SCALE));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -178,9 +201,11 @@
 
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, (now - start) / 1000);
+      gl.uniform3f(uDeep, deepVec[0], deepVec[1], deepVec[2]);
+      gl.uniform3f(uMid, midVec[0], midVec[1], midVec[2]);
+      gl.uniform3f(uHi, hiVec[0], hiVec[1], hiVec[2]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      // Safety watchdog: stop cleanly if GPU stalls persistently.
       if (performance.now() - drawStart > 16) {
         slowCount++;
         if (slowCount >= 12) stop();
@@ -214,6 +239,7 @@
     startLoop();
 
     return {
+      setColors: setColors,
       destroy: function () {
         destroyed = true;
         running = false;
