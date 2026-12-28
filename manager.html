@@ -81,7 +81,7 @@
             <h2 id="list-title">Your sites <span id="count" class="count">0</span></h2>
             <div class="list-tools">
               <label class="sr-only" for="m-search">Search sites</label>
-              <input id="m-search" type="search" placeholder="Search" autocomplete="off" spellcheck="false">
+              <input id="m-search" type="search" placeholder="Search or command (e.g. unused python)" autocomplete="off" spellcheck="false" title="Type to search with NLP + TF-IDF, or press Enter to run commands like: move unused python to Learning, archive unused, remove duplicates, sort recently opened">
               <label class="sr-only" for="m-group">Filter by group</label>
               <select id="m-group">
                 <option value="">All groups</option>
@@ -108,6 +108,142 @@
           </div>
         </section>
 
+        <details class="glass-section theme-studio" id="theme-studio">
+          <summary class="theme-summary">
+            <span>Design your own theme</span>
+            <span class="optional">colors, glass, background &amp; emoji effects</span>
+          </summary>
+
+          <div class="theme-body">
+            <div class="theme-presets" id="theme-presets" aria-label="Theme presets"></div>
+
+            <div class="theme-preview" id="theme-preview" aria-label="Live theme preview">
+              <div class="tp-panel">
+                <div class="tp-head">
+                  <strong>Site Shelf Preview</strong>
+                  <span class="tp-btn">Add tab</span>
+                </div>
+                <div class="tp-cards">
+                  <div class="tp-card">Normal</div>
+                  <div class="tp-card tp-high">High</div>
+                  <div class="tp-card tp-low">Low</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="theme-grid">
+              <label class="th-field"><span>Background</span><input id="th-bg" type="color"></label>
+              <label class="th-field"><span>Glow 1</span><input id="th-glow1" type="color"></label>
+              <label class="th-field"><span>Glow 2</span><input id="th-glow2" type="color"></label>
+              <label class="th-field"><span>Surface</span><input id="th-surface" type="color"></label>
+              <label class="th-field"><span>Accent</span><input id="th-accent" type="color"></label>
+              <label class="th-field"><span>Text</span><input id="th-ink" type="color"></label>
+              <label class="th-field"><span>High priority</span><input id="th-high" type="color"></label>
+              <label class="th-field"><span>Low priority</span><input id="th-low" type="color"></label>
+            </div>
+
+            <div class="theme-row">
+              <label class="th-slider">
+                <span>Glass opacity <strong id="th-opacity-val">72%</strong></span>
+                <input id="th-opacity" type="range" min="0.25" max="0.98" step="0.01">
+              </label>
+              <label class="th-slider">
+                <span>Corner radius <strong id="th-radius-val">26px</strong></span>
+                <input id="th-radius" type="range" min="8" max="32" step="1">
+              </label>
+              <label class="th-slider">
+                <span>Glass blur <strong id="th-blur-val">10px</strong></span>
+                <input id="th-blur" type="range" min="0" max="20" step="1">
+              </label>
+            </div>
+
+            <div class="theme-row">
+              <label class="th-select">
+                <span>Card style</span>
+                <select id="th-card-style">
+                  <option value="glass">Glass</option>
+                  <option value="solid">Solid</option>
+                  <option value="outline">Outline</option>
+                </select>
+              </label>
+              <label class="th-select">
+                <span>Background effect</span>
+                <select id="th-bg-effect">
+                  <option value="gradient">Ambient gradient</option>
+                  <option value="caustics">Math caustics (overlay)</option>
+                  <option value="grid">Optical grid</option>
+                  <option value="dots">Dot matrix</option>
+                  <option value="emojis">Emoji background</option>
+                  <option value="solid">Solid flat</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="theme-emoji-box">
+              <div class="theme-emoji-head">
+                <label class="pref-toggle">
+                  <input id="th-emoji-overlay" type="checkbox">
+                  <span>Show emoji layer <span class="optional">(1 or more emojis, works with any background)</span></span>
+                </label>
+              </div>
+              <div class="theme-row">
+                <label class="th-select th-grow">
+                  <span>Emojis</span>
+                  <input id="th-emojis" type="text" maxlength="64" placeholder="✨🌙🚀" autocomplete="off">
+                </label>
+                <div class="emoji-packs" id="emoji-packs" aria-label="Quick emoji packs"></div>
+              </div>
+              <div class="theme-row">
+                <label class="th-select">
+                  <span>Emoji style</span>
+                  <select id="th-emoji-style">
+                    <option value="float">Float</option>
+                    <option value="rain">Rain</option>
+                    <option value="orbit">Orbit</option>
+                    <option value="scatter">Scatter</option>
+                    <option value="tiled">Tiled pattern</option>
+                  </select>
+                </label>
+                <label class="th-select">
+                  <span>Density</span>
+                  <select id="th-emoji-density">
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </label>
+                <label class="th-select">
+                  <span>Speed</span>
+                  <select id="th-emoji-speed">
+                    <option value="still">Still</option>
+                    <option value="slow">Slow</option>
+                    <option value="normal">Normal</option>
+                    <option value="fast">Fast</option>
+                  </select>
+                </label>
+              </div>
+              <div class="theme-row">
+                <label class="th-slider">
+                  <span>Emoji size <strong id="th-emoji-size-val">26px</strong></span>
+                  <input id="th-emoji-size" type="range" min="14" max="48" step="1">
+                </label>
+                <label class="th-slider">
+                  <span>Emoji opacity <strong id="th-emoji-opacity-val">22%</strong></span>
+                  <input id="th-emoji-opacity" type="range" min="0.05" max="0.65" step="0.01">
+                </label>
+              </div>
+            </div>
+
+            <div class="theme-actions">
+              <button id="th-save" class="btn btn-primary" type="button">Save theme</button>
+              <button id="th-reset" class="btn" type="button">Reset default</button>
+              <button id="th-export" class="btn" type="button">Export theme</button>
+              <button id="th-import" class="btn" type="button">Import theme</button>
+              <input id="th-import-file" type="file" accept="application/json,.json" hidden>
+            </div>
+          </div>
+        </details>
+
         <section class="glass-section prefs-panel" aria-labelledby="prefs-title">
           <h2 id="prefs-title">Preferences</h2>
           <div class="prefs-row">
@@ -124,6 +260,15 @@
               <input id="pref-audio" type="checkbox">
               <span>Audio-reactive popup glow <span class="optional">(uses tabCapture when popup is open)</span></span>
             </label>
+            <div class="vocab-box">
+              <div class="vocab-head">Personal vocabulary <span class="optional">(maps your phrases to groups for search &amp; commands)</span></div>
+              <div class="vocab-inputs">
+                <input id="vocab-phrase" type="text" placeholder="e.g. workshop" maxlength="40" autocomplete="off">
+                <input id="vocab-target" type="text" placeholder="e.g. Development" maxlength="40" autocomplete="off" list="group-list">
+                <button id="vocab-add" class="mini-btn" type="button">Teach</button>
+              </div>
+              <div id="vocab-list" class="vocab-list"></div>
+            </div>
           </div>
         </section>
       </div>
@@ -155,6 +300,8 @@
   </dialog>
 
   <script src="shared/sites.js"></script>
+  <script src="shared/nlp.js"></script>
+  <script src="shared/themes.js"></script>
   <script src="shared/favicon.js"></script>
   <script src="shared/ui-client.js"></script>
   <script src="manager.js"></script>

@@ -65,6 +65,7 @@
         frequencyWeight: 0.30,
         groupBoostWeight: 0.15
       },
+      vocab: {},
       updatedAt: 0
     };
   }
@@ -131,6 +132,16 @@
           frequencyWeight: Number((fw / sum).toFixed(4)),
           groupBoostWeight: Number((gw / sum).toFixed(4))
         };
+      }
+    }
+
+    if (raw.vocab && typeof raw.vocab === 'object') {
+      var vKeys = Object.keys(raw.vocab);
+      for (var v = 0; v < vKeys.length && v < 200; v++) {
+        var vk = vKeys[v];
+        var vv = raw.vocab[vk];
+        var target = typeof vv === 'string' ? vv : (vv && typeof vv.maps_to === 'string' ? vv.maps_to : '');
+        if (vk && target) base.vocab[vk] = { maps_to: target };
       }
     }
 

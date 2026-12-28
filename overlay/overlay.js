@@ -387,7 +387,24 @@
     ui.chips.appendChild(frag);
   }
 
+  function applyCurrentTheme() {
+    var TH = window.ShelfThemes || null;
+    if (!TH || !ui.layer) return;
+    var raw = state.settings && state.settings.theme;
+    if (raw) {
+      var clean = TH.applyTheme(raw, ui.layer);
+      TH.mountEmojiLayer(ui.layer, clean);
+    } else {
+      var old = ui.layer.querySelector('.th-emoji-layer');
+      if (old) old.remove();
+      ui.layer.removeAttribute('data-bg-effect');
+      ui.layer.removeAttribute('data-card-style');
+      ui.layer.removeAttribute('data-theme-mode');
+    }
+  }
+
   function render() {
+    applyCurrentTheme();
     syncIconModeUI();
     renderChips();
 
@@ -397,12 +414,21 @@
 
     var query = ui.query ? ui.query.value : '';
     var sortMode = state.settings ? state.settings.sortMode : 'recency';
-    var visible = L.filterSites(state.sites, {
-      query: query,
-      group: activeGroup,
-      sortMode: sortMode,
-      learned: state.learned
-    });
+    var NLP = window.SiteNLP || null;
+    var visible;
+    if (query.trim() && NLP) {
+      var base = activeGroup
+        ? L.filterSites(state.sites, { query: '', group: activeGroup, sortMode: sortMode, learned: state.learned })
+        : state.sites;
+      visible = NLP.query(base, query, state.learned).sites;
+    } else {
+      visible = L.filterSites(state.sites, {
+        query: query,
+        group: activeGroup,
+        sortMode: sortMode,
+        learned: state.learned
+      });
+    }
 
     var frag = document.createDocumentFragment();
 
@@ -726,6 +752,27 @@
     });
     ui.query.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') {
+        var NLP = window.SiteNLP || null;
+        var text = ui.query.value.trim();
+        if (text && NLP) {
+          var parsed = NLP.parseCommand(text, state.learned);
+          if (parsed.intent !== 'search') {
+            event.preventDefault();
+            if (parsed.intent === 'delete' || parsed.intent === 'dedupe') {
+              toast('Run delete/dedupe commands in Manage to confirm.');
+              return;
+            }
+            C.mutate({ kind: 'nlpExecute', text: text })
+              .then(function (res) {
+                if (res && res.state) state = res.state;
+                ui.query.value = '';
+                render();
+                toast(res.intent + ': ' + (res.affectedCount || 0) + ' updated');
+              })
+              .catch(function (err) { toast((err && err.message) || 'Command failed.'); });
+            return;
+          }
+        }
         var first = ui.grid.querySelector('.site-card');
         if (first) first.click();
       } else if (event.key === 'Escape') {
@@ -829,12 +876,18 @@
     host.style.pointerEvents = 'auto';
     ui.layer.setAttribute('aria-hidden', 'false');
     ui.layer.dataset.state = 'open';
-    if (!reducedMotion.matches && !reducedTransparency.matches && !webgl && window.ShelfWebGL) {
+    var wantCaustics = !state.settings || !state.settings.theme ||
+      state.settings.theme.bgEffect === 'caustics' ||
+      state.settings.theme.bgEffect === 'gradient';
+    if (wantCaustics && !reducedMotion.matches && !reducedTransparency.matches && !webgl && window.ShelfWebGL) {
       try {
         webgl = window.ShelfWebGL.create(ui.layer);
       } catch (e) {
         webgl = null;
       }
+    } else if (!wantCaustics && webgl) {
+      try { webgl.destroy(); } catch (e) { /* ignore */ }
+      webgl = null;
     }
     ui.query.focus();
   }

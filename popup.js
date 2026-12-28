@@ -5,6 +5,7 @@
   const L = self.SiteLogic;
   const F = self.Favicon;
   const C = self.ShelfClient;
+  const TH = self.ShelfThemes || null;
   const MAX_CARDS = 300;
 
   const ui = {
@@ -355,14 +356,39 @@
     if (ui.iconsOnly) ui.iconsOnly.setAttribute('aria-pressed', String(iconsOnly));
   }
 
+  function applyCurrentTheme() {
+    if (!TH) return;
+    const raw = state.settings && state.settings.theme;
+    if (raw) {
+      const clean = TH.applyTheme(raw, document.documentElement);
+      TH.mountEmojiLayer(document.body, clean);
+    } else {
+      const layer = document.querySelector('.th-emoji-layer');
+      if (layer) layer.remove();
+      document.documentElement.removeAttribute('data-bg-effect');
+      document.documentElement.removeAttribute('data-card-style');
+      document.documentElement.removeAttribute('data-theme-mode');
+    }
+  }
+
   function render() {
+    applyCurrentTheme();
     syncIconModeUI();
     renderChips();
     updateSubtitle();
 
     const query = ui.query.value;
     const sortMode = state.settings ? state.settings.sortMode : 'recency';
-    const visible = L.filterSites(state.sites, { query: query, group: activeGroup, sortMode: sortMode, learned: state.learned });
+    const NLP = self.SiteNLP || null;
+    let visible;
+    if (query.trim() && NLP) {
+      const base = activeGroup
+        ? L.filterSites(state.sites, { query: '', group: activeGroup, sortMode: sortMode, learned: state.learned })
+        : state.sites;
+      visible = NLP.query(base, query, state.learned).sites;
+    } else {
+      visible = L.filterSites(state.sites, { query: query, group: activeGroup, sortMode: sortMode, learned: state.learned });
+    }
     ui.grid.textContent = '';
 
     if (!state.sites.length) {
@@ -713,6 +739,27 @@
 
   ui.query.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
+      const NLP = self.SiteNLP || null;
+      const text = ui.query.value.trim();
+      if (text && NLP) {
+        const parsed = NLP.parseCommand(text, state.learned);
+        if (parsed.intent !== 'search') {
+          event.preventDefault();
+          if (parsed.intent === 'delete' || parsed.intent === 'dedupe') {
+            toast('Run delete/dedupe commands in Manage to confirm.');
+            return;
+          }
+          C.mutate({ kind: 'nlpExecute', text: text })
+            .then((res) => {
+              if (res && res.state) state = res.state;
+              ui.query.value = '';
+              render();
+              toast(res.intent + ': ' + (res.affectedCount || 0) + ' updated');
+            })
+            .catch((err) => toast((err && err.message) || 'Command failed.'));
+          return;
+        }
+      }
       const first = ui.grid.querySelector('.site-card');
       if (first) first.click();
     } else if (event.key === 'Escape' && ui.query.value) {
