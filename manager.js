@@ -41,6 +41,10 @@ const dom = {
   clearAll: document.getElementById('clear-all'),
   dangerZone: document.getElementById('danger-zone'),
   storageMeter: document.getElementById('storage-meter'),
+  ctxMenu: document.getElementById('ctx-menu'),
+  ctxPin: document.getElementById('ctx-pin'),
+  ctxEdit: document.getElementById('ctx-edit'),
+  ctxDelete: document.getElementById('ctx-delete'),
   toast: document.getElementById('toast'),
   dialog: document.getElementById('confirm-dialog'),
   confirmTitle: document.getElementById('confirm-title'),
@@ -55,6 +59,7 @@ let editingId = null;
 let renderLimit = RENDER_BATCH;
 let searchTimer = null;
 let toastTimer = null;
+let ctxSite = null;
 
 /* ---------------------------------------------------------------- storage */
 
@@ -155,11 +160,13 @@ function updateNotice() {
 function buildRow(site) {
   const row = document.createElement('div');
   row.className = 'row';
+  if (site.priority === 'high' || site.priority === 'low') {
+    row.dataset.priority = site.priority;
+  }
 
   const icon = document.createElement('img');
   icon.className = 'row-icon';
   icon.alt = '';
-  icon.loading = 'lazy';
   icon.decoding = 'async';
   icon.referrerPolicy = 'no-referrer';
   icon.src = F.src(site.url, site.title, 32);
@@ -198,6 +205,11 @@ function buildRow(site) {
     const pBadge = document.createElement('span');
     pBadge.className = 'badge badge-high';
     pBadge.textContent = 'High';
+    titleLine.appendChild(pBadge);
+  } else if (site.priority === 'low') {
+    const pBadge = document.createElement('span');
+    pBadge.className = 'badge badge-low';
+    pBadge.textContent = 'Low';
     titleLine.appendChild(pBadge);
   }
 
@@ -279,7 +291,29 @@ function buildRow(site) {
 
   actions.append(openBtn, pinBtn, editBtn, delBtn);
   row.append(icon, text, actions);
+  row.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openCtxMenu(site, event.clientX, event.clientY);
+  });
   return row;
+}
+
+function closeCtxMenu() {
+  ctxSite = null;
+  if (dom.ctxMenu) dom.ctxMenu.hidden = true;
+}
+
+function openCtxMenu(site, clientX, clientY) {
+  if (!dom.ctxMenu) return;
+  ctxSite = site;
+  dom.ctxPin.textContent = site.pinned ? 'Unpin' : 'Pin';
+  dom.ctxMenu.hidden = false;
+  const rect = dom.ctxMenu.getBoundingClientRect();
+  const x = Math.min(clientX, window.innerWidth - rect.width - 8);
+  const y = Math.min(clientY, window.innerHeight - rect.height - 8);
+  dom.ctxMenu.style.left = Math.max(8, x) + 'px';
+  dom.ctxMenu.style.top = Math.max(8, y) + 'px';
 }
 
 function renderGroupOptions() {
@@ -393,6 +427,17 @@ function render() {
   const remaining = visible.length - shown.length;
 
   if (!query.trim() && !group) {
+    const suggested = typeof L.suggestedSites === 'function'
+      ? L.suggestedSites(state.sites, 5)
+      : [];
+    if (suggested.length > 0) {
+      const sugLabel = document.createElement('div');
+      sugLabel.className = 'group-label';
+      sugLabel.textContent = 'Suggested';
+      frag.appendChild(sugLabel);
+      suggested.forEach((site) => frag.appendChild(buildRow(site)));
+    }
+
     const order = [];
     const buckets = new Map();
     shown.forEach((site) => {
@@ -631,6 +676,43 @@ dom.exportBtn.addEventListener('click', exportSites);
 dom.importBtn.addEventListener('click', () => dom.importFile.click());
 dom.importFile.addEventListener('change', handleImportFile);
 dom.clearAll.addEventListener('click', clearAllSites);
+
+if (dom.ctxPin) {
+  dom.ctxPin.addEventListener('click', () => {
+    const site = ctxSite;
+    closeCtxMenu();
+    if (site) runOp({ kind: 'pin', id: site.id });
+  });
+}
+if (dom.ctxEdit) {
+  dom.ctxEdit.addEventListener('click', () => {
+    const site = ctxSite;
+    closeCtxMenu();
+    if (site) startEdit(site);
+  });
+}
+if (dom.ctxDelete) {
+  dom.ctxDelete.addEventListener('click', async () => {
+    const site = ctxSite;
+    closeCtxMenu();
+    if (!site) return;
+    const ok = await confirmAction('Delete "' + site.title + '"?', 'This removes the entry from your shelf.');
+    if (!ok) return;
+    const res = await runOp({ kind: 'remove', id: site.id });
+    if (!res) return;
+    if (editingId === site.id) resetForm();
+    toast('Deleted');
+  });
+}
+document.addEventListener('pointerdown', (event) => {
+  if (dom.ctxMenu && !dom.ctxMenu.hidden && !dom.ctxMenu.contains(event.target)) {
+    closeCtxMenu();
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && dom.ctxMenu && !dom.ctxMenu.hidden) closeCtxMenu();
+});
+window.addEventListener('scroll', closeCtxMenu, { passive: true });
 
 // Keep multiple open surfaces in sync using cheap revision comparison.
 C.subscribe((rawState) => {

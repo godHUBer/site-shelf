@@ -1,20 +1,10 @@
 /*
- * Site Shelf — overlay liquid glass.
+ * Site Shelf — overlay (lightweight glass).
  *
- * Layering contract (order matters, each layer does one job):
- *
- *   .shelf-scrim    dims the page so text stays legible over any site
- *   .shelf-panel    draws the tint + specular rim. NO backdrop-filter, so it
- *                   can never swallow the lens layer below it.
- *   ::before        frost: blur + saturate, the widely supported part
- *   ::after         lens: backdrop-filter: url(#svg-lens), Chromium only,
- *                   added by script so a non-Chromium engine never sees it
- *   .shelf-sheen    specular highlight, follows the pointer
- *   .shelf-caustic  animated light that reads as light moving in the glass
- *
- * The panel itself is never transformed. Scaling or rotating an element with a
- * url() backdrop-filter distorts the filter's coordinate space and the
- * refraction goes crooked, so all 3D happens on `.site-card` instead.
+ * Uses a single static backdrop-filter on the panel and a plain dimming scrim
+ * so Chromium can cache the backdrop instead of re-blurring/re-displacing every
+ * frame. No WebGL caustics, no SVG feDisplacementMap lens, no stacked blurs,
+ * no rotating conic-gradient caustic, and no preserve-3d card layers.
  */
 
 .shelf-layer {
@@ -42,25 +32,20 @@
 .shelf-layer * { box-sizing: border-box; }
 .shelf-layer [hidden] { display: none !important; }
 
-/* Isolation keeps the page's blend modes and filters out of our stack. */
-.shelf-panel,
-.shelf-scrim {
-  isolation: isolate;
-}
-
 /* ------------------------------------------------------------------ scrim */
 
 .shelf-scrim {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgba(10, 12, 30, 0.28), rgba(6, 8, 20, 0.62) 70%),
-    rgba(8, 10, 24, 0.18);
+  background: radial-gradient(120% 90% at 50% 0%, rgba(10, 14, 32, 0.42), rgba(4, 6, 16, 0.72) 72%);
   opacity: 0;
-  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
-  -webkit-backdrop-filter: blur(0px);
-  backdrop-filter: blur(0px);
+  transition: opacity 180ms ease;
+}
+
+.shelf-layer[data-state="open"] .shelf-scrim,
+.shelf-layer[data-state="opening"] .shelf-scrim {
+  opacity: 1;
 }
 
 .shelf-webgl {
@@ -68,67 +53,48 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 1;
+  z-index: 0;
   pointer-events: none;
-  mix-blend-mode: screen;
+  contain: strict;
   opacity: 0;
-  transition: opacity 420ms ease;
+  transition: opacity 280ms ease;
 }
 
 .shelf-layer[data-state="open"] .shelf-webgl {
-  opacity: 0.65;
+  opacity: 0.72;
 }
 
-.shelf-layer.no-transparency .shelf-webgl {
+.shelf-layer.no-transparency .shelf-webgl,
+.shelf-layer.no-motion .shelf-webgl {
   display: none;
-}
-
-.shelf-layer[data-state="open"] .shelf-scrim,
-.shelf-layer[data-state="opening"] .shelf-scrim { opacity: 1; }
-
-/* Let the page itself soften a touch so the glass has a calm backdrop. */
-.shelf-layer[data-state="open"] .shelf-scrim {
-  -webkit-backdrop-filter: blur(2px) saturate(115%);
-  backdrop-filter: blur(2px) saturate(115%);
 }
 
 /* ------------------------------------------------------------------ panel */
 
 .shelf-panel {
   position: relative;
-  z-index: 2;
-  width: min(880px, 100%);
+  z-index: 1;
+  width: min(860px, 100%);
   max-height: min(78vh, 720px);
   display: flex;
   flex-direction: column;
-  border-radius: 34px;
-  padding: 0;
-
-  /* The material tint. Barely there, so the page reads through it. */
+  border-radius: 26px;
   background:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05) 42%, rgba(150, 170, 255, 0.09));
-
-  /* Specular rim: brightest top-left where the light enters, plus a soft
-     drop shadow so the pane sits above the page. */
+    linear-gradient(158deg, rgba(255, 255, 255, 0.10) 0%, rgba(18, 26, 52, 0.78) 40%, rgba(10, 14, 30, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.62),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.10),
-    inset 1px 0 0 rgba(255, 255, 255, 0.20),
-    inset -1px 0 0 rgba(255, 255, 255, 0.14),
-    inset 0 0 60px rgba(180, 210, 255, 0.07),
-    0 2px 6px rgba(6, 8, 24, 0.30),
-    0 28px 80px -12px rgba(4, 6, 20, 0.62),
-    0 60px 140px -40px rgba(30, 40, 120, 0.40);
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 64px -16px rgba(2, 5, 18, 0.78);
+  -webkit-backdrop-filter: blur(10px) saturate(135%);
+  backdrop-filter: blur(10px) saturate(135%);
+  overflow: hidden;
 
-  border: 1px solid rgba(255, 255, 255, 0.20);
-
-  /* Entrance: opacity + translate only. Translation is safe; scale is not. */
   opacity: 0;
-  transform: translate3d(0, 26px, 0);
+  transform: translate3d(0, 14px, 0);
   transition:
-    opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 560ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform;
+    opacity 180ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .shelf-layer[data-state="open"] .shelf-panel,
@@ -137,116 +103,11 @@
   transform: translate3d(0, 0, 0);
 }
 
-/* Closing is faster than opening — the eye reads dismissal as immediate. */
 .shelf-layer[data-state="closing"] .shelf-panel {
   opacity: 0;
-  transform: translate3d(0, 14px, 0);
-  transition-duration: 200ms, 240ms;
+  transform: translate3d(0, 10px, 0);
+  transition-duration: 140ms, 160ms;
 }
-
-/* --- frost layer ---------------------------------------------------------- */
-
-.shelf-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  border-radius: inherit;
-  background: rgba(120, 140, 220, 0.06);
-  -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.06);
-  backdrop-filter: blur(18px) saturate(190%) brightness(1.06);
-  /* Never switch this to url() — it would lose the blur on non-Chromium. */
-  mask-image: linear-gradient(#000, #000);
-}
-
-/* --- lens layer ----------------------------------------------------------- */
-
-.shelf-panel::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  /* url() is set by script via --shelf-lens. Empty by default, and the
-     declaration below is only applied once .lg-refracting is added, so a
-     browser that cannot draw it never parses it. */
-  background: transparent;
-}
-
-.shelf-panel.lg-refracting::after {
-  backdrop-filter: var(--lg-lens, none);
-}
-
-/* --- sheen ---------------------------------------------------------------- */
-
-.shelf-sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.85;
-  background:
-    radial-gradient(
-      520px 380px at var(--sheen-x, 22%) var(--sheen-y, 8%),
-      rgba(255, 255, 255, 0.30),
-      rgba(255, 255, 255, 0.10) 26%,
-      rgba(255, 255, 255, 0) 62%
-    ),
-    linear-gradient(
-      115deg,
-      rgba(255, 255, 255, 0.16) 0%,
-      rgba(255, 255, 255, 0.02) 18%,
-      rgba(255, 255, 255, 0) 34%
-    );
-  transition: background-position 220ms ease-out;
-  mix-blend-mode: screen;
-}
-
-/* A slow caustic band: light travelling inside the glass. */
-.shelf-caustic {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 0;
-  overflow: hidden;
-  opacity: 0.55;
-  mix-blend-mode: screen;
-}
-
-.shelf-caustic::before {
-  content: "";
-  position: absolute;
-  inset: -40%;
-  background:
-    conic-gradient(from 210deg at 30% 20%,
-      rgba(255, 255, 255, 0) 0deg,
-      rgba(170, 210, 255, 0.16) 42deg,
-      rgba(255, 255, 255, 0) 96deg,
-      rgba(200, 170, 255, 0.13) 168deg,
-      rgba(255, 255, 255, 0) 240deg),
-    conic-gradient(from 20deg at 74% 78%,
-      rgba(255, 255, 255, 0) 0deg,
-      rgba(180, 240, 255, 0.12) 60deg,
-      rgba(255, 255, 255, 0) 140deg);
-  filter: blur(26px);
-  animation: shelf-caustic-drift 26s linear infinite;
-}
-
-@keyframes shelf-caustic-drift {
-  0%   { transform: rotate(0deg)   translate3d(0, 0, 0); }
-  50%  { transform: rotate(180deg) translate3d(2%, -2%, 0); }
-  100% { transform: rotate(360deg) translate3d(0, 0, 0); }
-}
-
-/* All panel content sits above the material layers. */
-.shelf-head,
-.shelf-search,
-.shelf-chips,
-.shelf-grid,
-.shelf-foot { position: relative; z-index: 1; }
 
 /* ------------------------------------------------------------------- head */
 
@@ -255,23 +116,21 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 22px 24px 12px;
+  padding: 20px 24px 12px;
 }
 
 .shelf-titles h1 {
   margin: 0;
   font-size: 17px;
-  font-weight: 640;
+  font-weight: 650;
   letter-spacing: -0.015em;
   color: #ffffff;
-  text-shadow: 0 1px 10px rgba(6, 10, 30, 0.45);
 }
 
 .shelf-sub {
-  margin: 3px 0 0;
+  margin: 2px 0 0;
   font-size: 12px;
   color: rgba(226, 234, 255, 0.72);
-  text-shadow: 0 1px 8px rgba(6, 10, 30, 0.4);
 }
 
 .shelf-icon-btn {
@@ -281,17 +140,16 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  background: rgba(255, 255, 255, 0.10);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 11px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-radius: 10px;
   color: #ffffff;
   cursor: pointer;
-  transition: background 160ms ease, transform 160ms ease;
+  transition: background 140ms ease;
 }
 
-.shelf-icon-btn:hover { background: rgba(255, 255, 255, 0.20); }
-.shelf-icon-btn:active { transform: scale(0.94); }
+.shelf-icon-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.shelf-icon-btn:active { opacity: 0.85; }
 
 .shelf-icon-btn svg {
   width: 15px;
@@ -325,26 +183,22 @@
 
 .shelf-search input {
   width: 100%;
-  padding: 11px 44px 11px 38px;
+  padding: 10px 44px 10px 38px;
   font: inherit;
   font-size: 13.5px;
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.09);
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  border-radius: 14px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -8px 18px rgba(10, 16, 50, 0.10);
-  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  background: rgba(6, 10, 24, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  transition: background 140ms ease, border-color 140ms ease;
 }
 
-.shelf-search input::placeholder { color: rgba(226, 234, 255, 0.55); }
+.shelf-search input::placeholder { color: rgba(226, 234, 255, 0.54); }
 
 .shelf-search input:focus {
   outline: none;
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(190, 215, 255, 0.55);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.30),
-    0 0 0 4px rgba(150, 190, 255, 0.18);
+  background: rgba(12, 18, 40, 0.68);
+  border-color: rgba(175, 205, 255, 0.60);
 }
 
 .shelf-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
@@ -372,37 +226,36 @@
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
-  padding: 0 24px 14px;
+  padding: 0 24px 12px;
 }
 
 .shelf-chips:empty { display: none; }
 
 .shelf-chip {
-  padding: 5px 13px;
+  padding: 5px 12px;
   font: inherit;
   font-size: 12px;
   font-weight: 550;
-  color: rgba(232, 238, 255, 0.82);
+  color: rgba(232, 238, 255, 0.84);
   background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
   cursor: pointer;
-  transition: all 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .shelf-chip:hover {
   background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
-  transform: translateY(-1px);
 }
 
 .shelf-chip[aria-pressed="true"] {
   color: #0a1030;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(212, 228, 255, 0.88));
-  border-color: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 2px 12px rgba(150, 190, 255, 0.35), inset 0 1px 0 #fff;
+  background: linear-gradient(180deg, #ffffff, #d4e4ff);
+  border-color: rgba(255, 255, 255, 0.92);
 }
+
+/* ------------------------------------------------------------------- grid */
 
 .shelf-grid {
   flex: 1;
@@ -410,8 +263,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 2px 24px 18px;
-  perspective: 1200px;
-  perspective-origin: 50% 40%;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
 }
@@ -434,14 +285,13 @@
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: rgba(222, 232, 255, 0.62);
-  text-shadow: 0 1px 6px rgba(6, 10, 30, 0.4);
 }
 
 .shelf-group-head::after {
   content: "";
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0));
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0));
 }
 
 .shelf-group-head:first-child { margin-top: 0; }
@@ -449,8 +299,7 @@
 .shelf-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 12px;
-  transform-style: preserve-3d;
+  gap: 10px;
 }
 
 /* ------------------------------------------------------------------ cards */
@@ -459,106 +308,100 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-height: 92px;
-  padding: 14px;
+  gap: 8px;
+  min-height: 88px;
+  padding: 13px;
   text-align: left;
   font: inherit;
   color: inherit;
-  background: linear-gradient(158deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 20px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-    0 6px 18px rgba(4, 8, 26, 0.26);
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.035));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20);
   cursor: pointer;
-
-  /* 3D lives here, never on the refracting panel. */
-  transform:
-    rotateX(var(--rx, 0deg))
-    rotateY(var(--ry, 0deg))
-    translate3d(0, var(--ty, 0px), var(--tz, 0px));
-  transform-style: preserve-3d;
-  transition:
-    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 300ms ease,
-    border-color 240ms ease,
-    background 240ms ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
 }
 
 .site-card:hover,
 .site-card:focus-visible {
-  --tz: 16px;
-  border-color: rgba(255, 255, 255, 0.42);
-  background: linear-gradient(158deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.60),
-    0 12px 34px rgba(4, 8, 26, 0.38),
-    0 0 0 1px rgba(255, 255, 255, 0.06),
-    0 0 40px -6px rgba(140, 180, 255, 0.34);
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.07));
+  border-color: rgba(185, 210, 255, 0.45);
+  transform: translateY(-2px);
   outline: none;
 }
 
 .site-card:focus-visible {
+  box-shadow: 0 0 0 2px rgba(170, 205, 255, 0.65);
+}
+
+.site-card:active { transform: translateY(0); }
+
+/* Priority color scheme: high = orange glow, low = yellow glow, normal = default */
+.site-card[data-priority="high"] {
+  border-color: rgba(251, 146, 60, 0.62);
+  background: linear-gradient(158deg, rgba(249, 115, 22, 0.16), rgba(234, 88, 12, 0.05));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.60),
-    0 0 0 3px rgba(170, 205, 255, 0.55),
-    0 12px 34px rgba(4, 8, 26, 0.38);
+    inset 0 1px 0 rgba(253, 186, 116, 0.28),
+    0 0 16px rgba(249, 115, 22, 0.26);
 }
 
-.site-card:active { --tz: 6px; transition-duration: 120ms; }
-
-/* Specular sheen that tracks the pointer, giving the card real surface. */
-.site-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 260ms ease;
-  background: radial-gradient(
-    220px 180px at var(--mx, 50%) var(--my, 0%),
-    rgba(255, 255, 255, 0.42),
-    rgba(255, 255, 255, 0.06) 42%,
-    rgba(255, 255, 255, 0) 70%
-  );
-  mix-blend-mode: screen;
+.site-card[data-priority="high"]:hover,
+.site-card[data-priority="high"]:focus-visible,
+.shelf-grid.icons-only .site-card[data-priority="high"].is-expanded {
+  border-color: rgba(253, 186, 116, 0.85);
+  background: linear-gradient(158deg, rgba(40, 22, 12, 0.94), rgba(18, 11, 8, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(253, 186, 116, 0.36),
+    0 0 22px rgba(249, 115, 22, 0.42);
 }
 
-.site-card:hover::after,
-.site-card:focus-visible::after { opacity: 1; }
+.site-card[data-priority="low"] {
+  border-color: rgba(250, 204, 21, 0.54);
+  background: linear-gradient(158deg, rgba(234, 179, 8, 0.13), rgba(202, 138, 4, 0.04));
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.24),
+    0 0 14px rgba(234, 179, 8, 0.22);
+}
+
+.site-card[data-priority="low"]:hover,
+.site-card[data-priority="low"]:focus-visible,
+.shelf-grid.icons-only .site-card[data-priority="low"].is-expanded {
+  border-color: rgba(254, 240, 138, 0.80);
+  background: linear-gradient(158deg, rgba(34, 29, 12, 0.94), rgba(16, 14, 8, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.32),
+    0 0 20px rgba(234, 179, 8, 0.36);
+}
 
 .site-card-top {
   display: flex;
   align-items: center;
   gap: 9px;
-  transform: translateZ(22px);
 }
 
 .site-favicon {
   flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   object-fit: contain;
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .site-letter {
   flex: none;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   font-size: 12px;
   font-weight: 700;
   color: #eaf1ff;
-  background: linear-gradient(160deg, rgba(150, 190, 255, 0.5), rgba(120, 140, 240, 0.32));
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(160deg, rgba(130, 175, 255, 0.46), rgba(90, 120, 220, 0.30));
+  border: 1px solid rgba(255, 255, 255, 0.24);
 }
 
 .site-pin {
@@ -567,20 +410,16 @@
   height: 6px;
   border-radius: 50%;
   background: linear-gradient(180deg, #fff, #bcd4ff);
-  box-shadow: 0 0 10px rgba(190, 215, 255, 0.9);
 }
 
 .site-name {
   display: block;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: #ffffff;
-  letter-spacing: -0.005em;
-  text-shadow: 0 1px 8px rgba(6, 10, 30, 0.5);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transform: translateZ(16px);
 }
 
 .site-note {
@@ -590,17 +429,196 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-shadow: 0 1px 6px rgba(6, 10, 30, 0.45);
-  transform: translateZ(10px);
 }
 
 .site-host {
   margin-top: auto;
   font-size: 10.5px;
-  color: rgba(210, 222, 255, 0.5);
+  color: rgba(210, 222, 255, 0.52);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.site-details {
+  display: none;
+}
+
+/* --------------------------------------------------------- icon-only mode */
+
+.shelf-grid.icons-only .shelf-cards {
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  grid-auto-flow: row dense;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.shelf-grid.icons-only .site-card {
+  min-height: 64px;
+  height: 64px;
+  padding: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 15px;
+  content-visibility: visible;
+  overflow: hidden;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.shelf-grid.icons-only .site-card:hover,
+.shelf-grid.icons-only .site-card:focus-visible {
+  transform: none;
+}
+
+.shelf-grid.icons-only .site-card.is-expanded {
+  height: auto;
+  min-height: 64px;
+  padding: 7px 12px;
+  justify-content: flex-start;
+  background: linear-gradient(158deg, rgba(20, 30, 60, 0.94), rgba(10, 15, 32, 0.96));
+  border-color: rgba(130, 175, 255, 0.52);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 8px 22px rgba(2, 6, 20, 0.52);
+}
+
+.shelf-grid.icons-only .site-card.is-expanded[data-expand-dir="left"] {
+  flex-direction: row-reverse;
+}
+
+.shelf-grid.icons-only .site-card.is-expanded[data-expand-dir="left"] .site-details {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.shelf-grid.icons-only .site-card.is-expanded[data-expand-dir="left"] .detail-head {
+  flex-direction: row-reverse;
+}
+
+.shelf-grid.icons-only .site-card-top {
+  flex: none;
+  justify-content: center;
+}
+
+.shelf-grid.icons-only .site-favicon,
+.shelf-grid.icons-only .site-letter {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+
+.shelf-grid.icons-only .site-pin {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  margin: 0;
+  width: 5px;
+  height: 5px;
+}
+
+.shelf-grid.icons-only .site-card.is-expanded[data-expand-dir="left"] .site-pin {
+  right: auto;
+  left: 7px;
+}
+
+.shelf-grid.icons-only .site-name,
+.shelf-grid.icons-only .site-note,
+.shelf-grid.icons-only .site-host {
+  display: none;
+}
+
+@keyframes detail-slide-in-right {
+  from { opacity: 0; transform: translate3d(-10px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes detail-slide-in-left {
+  from { opacity: 0; transform: translate3d(10px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.shelf-grid.icons-only .site-card.is-expanded .site-details {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  pointer-events: none;
+  animation: detail-slide-in-right 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shelf-grid.icons-only .site-card.is-expanded[data-expand-dir="left"] .site-details {
+  animation-name: detail-slide-in-left;
+}
+
+.shelf-layer.no-motion .shelf-grid.icons-only .site-card.is-expanded .site-details {
+  animation: none;
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.detail-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-badge {
+  flex: none;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #0a1030;
+  background: linear-gradient(180deg, #fff, #cfe0ff);
+  border-radius: 4px;
+}
+
+.detail-badge-auto {
+  color: #164e63;
+  background: linear-gradient(180deg, #cffafe, #67e8f9);
+}
+
+.detail-host {
+  font-size: 11px;
+  color: rgba(175, 200, 255, 0.85);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.detail-meta {
+  font-size: 10px;
+  color: rgba(218, 228, 255, 0.72);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.detail-note {
+  font-size: 10px;
+  font-style: italic;
+  color: rgba(224, 233, 255, 0.78);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
 }
 
 /* ------------------------------------------------------------------- foot */
@@ -609,8 +627,16 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 13px 24px 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.13);
+  padding: 12px 24px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(6, 10, 22, 0.36);
+}
+
+.shelf-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .shelf-spacer { flex: 1; }
@@ -619,22 +645,27 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 14px;
+  padding: 7px 13px;
   font: inherit;
   font-size: 12.5px;
   font-weight: 550;
-  color: rgba(234, 241, 255, 0.9);
+  color: rgba(234, 241, 255, 0.92);
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  border-radius: 11px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
   cursor: pointer;
-  transition: background 170ms ease, transform 170ms ease;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
-.shelf-ghost:hover { background: rgba(255, 255, 255, 0.18); }
-.shelf-ghost:active { transform: scale(0.97); }
+.shelf-ghost:hover { background: rgba(255, 255, 255, 0.17); }
+.shelf-ghost:active { opacity: 0.88; }
 .shelf-ghost:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.shelf-toggle[aria-pressed="true"] {
+  color: #0a1030;
+  background: linear-gradient(180deg, #ffffff, #d4e4ff);
+  border-color: rgba(255, 255, 255, 0.92);
+}
 
 .shelf-ghost svg {
   width: 12px;
@@ -648,7 +679,7 @@
 /* ------------------------------------------------------------------ empty */
 
 .shelf-empty {
-  padding: 52px 24px;
+  padding: 48px 24px;
   text-align: center;
   color: rgba(224, 233, 255, 0.72);
   font-size: 13px;
@@ -661,23 +692,179 @@
   color: #ffffff;
 }
 
+/* ---------------------------------------------------------- context menu */
+
+.shelf-ctx-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 154px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: rgba(10, 15, 32, 0.97);
+  border: 1px solid rgba(155, 190, 255, 0.34);
+  border-radius: 12px;
+  box-shadow: 0 16px 38px rgba(2, 5, 18, 0.82);
+}
+
+.shelf-ctx-item {
+  width: 100%;
+  padding: 7px 11px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: left;
+  color: #edf3ff;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 110ms ease, color 110ms ease;
+}
+
+.shelf-ctx-item:hover,
+.shelf-ctx-item:focus-visible {
+  background: rgba(255, 255, 255, 0.13);
+  outline: none;
+}
+
+.shelf-ctx-item.danger {
+  color: #ff9d8f;
+}
+
+.shelf-ctx-item.danger:hover,
+.shelf-ctx-item.danger:focus-visible {
+  background: rgba(200, 70, 55, 0.24);
+  color: #ffc5bc;
+}
+
+/* ----------------------------------------------------------- edit dialog */
+
+.shelf-edit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(4, 6, 16, 0.66);
+}
+
+.shelf-edit-dialog {
+  width: min(400px, 100%);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(160deg, rgba(18, 26, 52, 0.98), rgba(8, 12, 26, 0.99));
+  border: 1px solid rgba(155, 190, 255, 0.36);
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+}
+
+.shelf-edit-dialog h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  color: #ffffff;
+}
+
+.shelf-edit-row {
+  display: flex;
+  gap: 10px;
+}
+
+.shelf-edit-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shelf-edit-compact {
+  flex: 0 0 112px;
+}
+
+.shelf-edit-field label {
+  font-size: 11px;
+  font-weight: 560;
+  color: rgba(220, 232, 255, 0.78);
+}
+
+.shelf-edit-opt {
+  font-weight: 400;
+  opacity: 0.68;
+}
+
+.shelf-edit-field input,
+.shelf-edit-field select {
+  width: 100%;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: #ffffff;
+  background: rgba(5, 9, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+}
+
+.shelf-edit-field input:focus,
+.shelf-edit-field select:focus {
+  outline: none;
+  border-color: rgba(165, 200, 255, 0.65);
+}
+
+.shelf-edit-field select option {
+  background: #10172c;
+  color: #f4f6ff;
+}
+
+.shelf-edit-error {
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  color: #ffd9d3;
+  background: rgba(200, 70, 55, 0.28);
+  border: 1px solid rgba(255, 150, 135, 0.45);
+  border-radius: 8px;
+}
+
+.shelf-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.shelf-primary {
+  color: #06102c;
+  background: linear-gradient(180deg, #ffffff, #cedfff);
+  border-color: rgba(255, 255, 255, 0.92);
+}
+
+.shelf-primary:hover {
+  background: linear-gradient(180deg, #ffffff, #dce9ff);
+}
+
 /* ------------------------------------------------------------------ toast */
 
 .shelf-toast {
   position: absolute;
   left: 50%;
   bottom: 40px;
-  transform: translateX(-50%) translateY(10px);
+  transform: translateX(-50%) translateY(8px);
   max-width: 320px;
-  padding: 9px 16px;
+  padding: 8px 15px;
   font-size: 12.5px;
   color: #0b1030;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(219, 231, 255, 0.92));
+  background: linear-gradient(180deg, #ffffff, #dce8ff);
   border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 12px;
-  box-shadow: 0 12px 40px rgba(4, 8, 26, 0.45), inset 0 1px 0 #fff;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(4, 8, 26, 0.5);
   opacity: 0;
-  transition: opacity 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 160ms ease, transform 180ms ease;
   pointer-events: none;
   z-index: 5;
 }
@@ -703,44 +890,33 @@
 
 /* -------------------------------------------------------- fallback modes */
 
-/* No frost support at all: raise the tint so text stays readable. */
 .shelf-panel.no-frost {
-  background: linear-gradient(155deg, rgba(40, 48, 92, 0.90), rgba(24, 30, 62, 0.94));
+  background: linear-gradient(155deg, rgba(24, 32, 62, 0.96), rgba(12, 16, 36, 0.98));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
-/* Reduced transparency: ditch the glass, keep the layout. */
 .shelf-layer.no-transparency .shelf-panel {
-  background: linear-gradient(155deg, rgba(26, 32, 62, 0.985), rgba(16, 20, 42, 0.995));
+  background: linear-gradient(155deg, rgba(20, 26, 52, 0.99), rgba(10, 14, 30, 0.995));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
-.shelf-layer.no-transparency .shelf-panel::before,
-.shelf-layer.no-transparency .shelf-panel::after,
-.shelf-layer.no-transparency .shelf-sheen,
-.shelf-layer.no-transparency .shelf-caustic,
-.shelf-layer.no-transparency .shelf-scrim {
-  display: none;
-}
-
-/* Reduced motion: no drift, no tilt, no transforms. */
-.shelf-layer.no-motion .shelf-caustic::before { animation: none; }
 .shelf-layer.no-motion .site-card,
 .shelf-layer.no-motion .shelf-chip,
-.shelf-layer.no-motion .shelf-ghost {
+.shelf-layer.no-motion .shelf-ghost,
+.shelf-layer.no-motion .shelf-panel {
   transition-duration: 0ms !important;
   transform: none !important;
-}
-.shelf-layer.no-motion .shelf-panel {
-  transform: none !important;
-  transition-property: opacity !important;
 }
 
 @media (max-width: 620px) {
   .shelf-layer { padding: 10px; }
-  .shelf-panel { border-radius: 26px; max-height: 88vh; }
-  .shelf-head { padding: 18px 18px 10px; }
-  .shelf-search { margin: 0 18px 10px; }
-  .shelf-chips { padding: 0 18px 12px; }
-  .shelf-grid { padding: 2px 18px 14px; }
-  .shelf-foot { padding: 11px 18px 14px; }
-  .shelf-cards { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .shelf-panel { border-radius: 20px; max-height: 88vh; }
+  .shelf-head { padding: 16px 16px 10px; }
+  .shelf-search { margin: 0 16px 10px; }
+  .shelf-chips { padding: 0 16px 10px; }
+  .shelf-grid { padding: 2px 16px 14px; }
+  .shelf-foot { padding: 10px 16px 14px; }
+  .shelf-cards { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 }

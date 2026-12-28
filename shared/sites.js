@@ -454,6 +454,20 @@
     return String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' });
   }
 
+  function suggestedSites(sites, limit) {
+    var max = typeof limit === 'number' && limit > 0 ? Math.floor(limit) : 5;
+    return (Array.isArray(sites) ? sites : [])
+      .filter(function (s) { return s && (s.uses || 0) > 0; })
+      .sort(function (a, b) {
+        var usesDiff = (b.uses || 0) - (a.uses || 0);
+        if (usesDiff !== 0) return usesDiff;
+        var recentDiff = (b.lastUsedAt || 0) - (a.lastUsedAt || 0);
+        if (recentDiff !== 0) return recentDiff;
+        return String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' });
+      })
+      .slice(0, max);
+  }
+
   function sortSites(sites, sortMode, opts) {
     var mode = getSortMode(sortMode);
     var sortOpts = opts || {};
@@ -735,6 +749,7 @@
     recordUse: recordUse,
     updateSettings: updateSettings,
     compareSites: compareSites,
+    suggestedSites: suggestedSites,
     sortSites: sortSites,
     groupNames: groupNames,
     filterSites: filterSites,

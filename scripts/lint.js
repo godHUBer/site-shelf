@@ -65,6 +65,11 @@ if (manifest) {
   if (!manifest.commands || !manifest.commands['toggle-shelf']) {
     errors.push('manifest.json: missing "toggle-shelf" command');
   }
+  const war = Array.isArray(manifest.web_accessible_resources) ? manifest.web_accessible_resources : [];
+  const hasFaviconWar = war.some((entry) => Array.isArray(entry.resources) && entry.resources.includes('_favicon/*'));
+  if (!hasFaviconWar) {
+    errors.push('manifest.json: missing web_accessible_resources entry for "_favicon/*" (required for overlay icons)');
+  }
 }
 
 // 2. JS syntax check + single-writer / security guardrails

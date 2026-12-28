@@ -468,6 +468,107 @@ body.audio-synced .site-card:focus-visible::after {
   transition-duration: 110ms;
 }
 
+/* Priority color scheme: high = orange glow, low = yellow glow, normal = default blue */
+.site-card[data-priority="high"]::before {
+  opacity: 0.42;
+  background: conic-gradient(
+    from var(--glow-angle),
+    rgba(234, 88, 12, 0.22) 0deg,
+    rgba(249, 115, 22, 0.90) 75deg,
+    rgba(253, 186, 116, 0.96) 125deg,
+    rgba(234, 88, 12, 0.16) 195deg,
+    rgba(249, 115, 22, 0.78) 285deg,
+    rgba(234, 88, 12, 0.22) 360deg
+  );
+}
+
+.site-card[data-priority="high"]::after {
+  background-image:
+    linear-gradient(158deg, rgba(28, 16, 10, 0.95), rgba(14, 9, 8, 0.99)),
+    linear-gradient(158deg, rgba(251, 146, 60, 0.62), rgba(234, 88, 12, 0.30));
+  box-shadow:
+    inset 0 1px 0 rgba(253, 186, 116, 0.22),
+    0 6px 18px rgba(234, 88, 12, 0.28);
+}
+
+.site-card[data-priority="high"]:hover::before,
+.site-card[data-priority="high"]:focus-visible::before {
+  opacity: 0.95;
+}
+
+.site-card[data-priority="high"]:hover::after,
+.site-card[data-priority="high"]:focus-visible::after {
+  background-image:
+    radial-gradient(
+      170px 125px at var(--mx, 50%) var(--my, 50%),
+      rgba(249, 115, 22, 0.22),
+      transparent 72%
+    ),
+    linear-gradient(158deg, rgba(32, 18, 12, 0.97), rgba(16, 10, 9, 0.99)),
+    conic-gradient(
+      from var(--glow-angle),
+      rgba(234, 88, 12, 0.38) 0deg,
+      #f97316 70deg,
+      #fdba74 120deg,
+      rgba(234, 88, 12, 0.24) 195deg,
+      #ea580c 285deg,
+      rgba(234, 88, 12, 0.38) 360deg
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(253, 186, 116, 0.32),
+    0 10px 28px rgba(234, 88, 12, 0.42);
+}
+
+.site-card[data-priority="low"]::before {
+  opacity: 0.36;
+  background: conic-gradient(
+    from var(--glow-angle),
+    rgba(202, 138, 4, 0.18) 0deg,
+    rgba(234, 179, 8, 0.85) 75deg,
+    rgba(254, 240, 138, 0.95) 125deg,
+    rgba(202, 138, 4, 0.14) 195deg,
+    rgba(234, 179, 8, 0.72) 285deg,
+    rgba(202, 138, 4, 0.18) 360deg
+  );
+}
+
+.site-card[data-priority="low"]::after {
+  background-image:
+    linear-gradient(158deg, rgba(24, 21, 10, 0.95), rgba(12, 11, 8, 0.99)),
+    linear-gradient(158deg, rgba(250, 204, 21, 0.56), rgba(202, 138, 4, 0.26));
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.20),
+    0 6px 18px rgba(202, 138, 4, 0.24);
+}
+
+.site-card[data-priority="low"]:hover::before,
+.site-card[data-priority="low"]:focus-visible::before {
+  opacity: 0.92;
+}
+
+.site-card[data-priority="low"]:hover::after,
+.site-card[data-priority="low"]:focus-visible::after {
+  background-image:
+    radial-gradient(
+      170px 125px at var(--mx, 50%) var(--my, 50%),
+      rgba(234, 179, 8, 0.18),
+      transparent 72%
+    ),
+    linear-gradient(158deg, rgba(28, 24, 12, 0.97), rgba(14, 13, 9, 0.99)),
+    conic-gradient(
+      from var(--glow-angle),
+      rgba(202, 138, 4, 0.34) 0deg,
+      #eab308 70deg,
+      #fef08a 120deg,
+      rgba(202, 138, 4, 0.22) 195deg,
+      #ca8a04 285deg,
+      rgba(202, 138, 4, 0.34) 360deg
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.30),
+    0 10px 26px rgba(202, 138, 4, 0.38);
+}
+
 .card-top,
 .site-name,
 .site-host {
@@ -689,6 +790,154 @@ body.audio-synced .site-card:focus-visible::after {
   font-size: 11px;
   color: var(--ink-faint);
   white-space: nowrap;
+}
+
+/* --------------------------------------------------------- context menu */
+
+.ctx-menu {
+  position: fixed;
+  z-index: 90;
+  min-width: 148px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: rgba(10, 15, 32, 0.98);
+  border: 1px solid rgba(130, 175, 255, 0.40);
+  border-radius: 11px;
+  box-shadow: 0 14px 34px rgba(2, 5, 18, 0.85);
+}
+
+.ctx-item {
+  width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 560;
+  text-align: left;
+  color: #edf3ff;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 110ms ease, color 110ms ease;
+}
+
+.ctx-item:hover,
+.ctx-item:focus-visible {
+  background: rgba(255, 255, 255, 0.13);
+  outline: none;
+}
+
+.ctx-item.danger { color: #ff9d8f; }
+.ctx-item.danger:hover,
+.ctx-item.danger:focus-visible {
+  background: rgba(200, 70, 55, 0.25);
+  color: #ffc5bc;
+}
+
+/* ---------------------------------------------------------- edit dialog */
+
+.edit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: rgba(4, 6, 16, 0.72);
+}
+
+.edit-dialog {
+  width: 100%;
+  max-width: 360px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: linear-gradient(160deg, rgba(16, 24, 48, 0.99), rgba(8, 12, 26, 0.99));
+  border: 1px solid rgba(130, 175, 255, 0.40);
+  border-radius: 15px;
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.8);
+}
+
+.edit-dialog h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: #ffffff;
+}
+
+.edit-row {
+  display: flex;
+  gap: 8px;
+}
+
+.edit-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.edit-compact { flex: 0 0 104px; }
+
+.edit-field label {
+  font-size: 10.5px;
+  font-weight: 560;
+  color: var(--ink-soft);
+}
+
+.edit-opt {
+  font-weight: 400;
+  opacity: 0.68;
+}
+
+.edit-field input,
+.edit-field select {
+  width: 100%;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background: rgba(5, 9, 22, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+}
+
+.edit-field input:focus,
+.edit-field select:focus {
+  outline: none;
+  border-color: rgba(150, 190, 255, 0.65);
+}
+
+.edit-field select option {
+  background: #10172c;
+  color: var(--ink);
+}
+
+.edit-error {
+  margin: 0;
+  padding: 6px 9px;
+  font-size: 11px;
+  color: #ffd9d3;
+  background: rgba(200, 70, 55, 0.28);
+  border: 1px solid rgba(255, 150, 135, 0.45);
+  border-radius: 7px;
+}
+
+.edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.edit-save {
+  color: #06102c;
+  background: linear-gradient(180deg, #ffffff, #cedfff);
+  border-color: rgba(255, 255, 255, 0.92);
 }
 
 /* --------------------------------------------------------------- toast */

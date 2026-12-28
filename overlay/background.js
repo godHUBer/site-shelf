@@ -350,7 +350,6 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
           'overlay/content.js',
           'shared/sites.js',
           'shared/favicon.js',
-          'shared/liquid-glass.js',
           'shared/ui-client.js',
           'overlay/template.js',
           'overlay/webgl-bg.js',

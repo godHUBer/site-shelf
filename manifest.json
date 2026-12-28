@@ -14,6 +14,12 @@
     "scripting",
     "tabCapture"
   ],
+  "web_accessible_resources": [
+    {
+      "resources": ["_favicon/*"],
+      "matches": ["<all_urls>"]
+    }
+  ],
   "action": {
     "default_title": "Site Shelf",
     "default_popup": "popup.html",
