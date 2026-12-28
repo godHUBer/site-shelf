@@ -1,18 +1,15 @@
 /*
- * Site Shelf — WebGL liquid caustics layer for the overlay.
+ * Site Shelf — lightweight WebGL background animation (mathematical noise).
  *
- * A single full-screen quad running a cheap fragment shader that paints
- * animated caustics behind the glass, so the panel has something alive to
- * refract. Deliberately frugal:
+ * Uses a single-octave smooth value noise warp combined with layered analytical
+ * sine/cosine caustic interference instead of heavy multi-octave FBM loops.
  *
- *   - device pixel ratio capped at 1.5, resolution scaled down
- *   - frame budget watchdog: if the average frame time slips, it steps the
- *     resolution down; if that fails it stops and leaves the CSS backdrop
- *   - pauses when the document is hidden
- *   - never starts under prefers-reduced-motion
- *   - fails silently to a CSS gradient if WebGL is unavailable
- *
- * Exposes window.ShelfWebGL.create(container) -> {destroy(), setIntensity(n)}
+ * Built to stay smooth and frugal:
+ *   - renders at 0.35x viewport resolution (upscaled smoothly by CSS)
+ *   - capped at ~30 FPS (slow organic motion looks identical, half the work)
+ *   - premultiplied alpha blending (no expensive mix-blend-mode: screen pass)
+ *   - pauses when tab is hidden, skips under reduced-motion/transparency
+ *   - releases WebGL context immediately on destroy()
  */
 (function () {
   'use strict';
@@ -22,72 +19,56 @@
     'void main() { gl_Position = vec4(aPos, 0.0, 1.0); }'
   ].join('\n');
 
-  // Caustics from three layers of flowing noise. `pow` of the noise creates the
-  // bright filament look of light focused through moving water.
   var FRAG = [
     'precision mediump float;',
     'uniform vec2 uRes;',
     'uniform float uTime;',
-    'uniform float uIntensity;',
     '',
-    'vec2 hash2(vec2 p) {',
-    '  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));',
-    '  return fract(sin(p) * 43758.5453) * 2.0 - 1.0;',
+    '// Continuous 2D hash in [0, 1)',
+    'float hash21(vec2 p) {',
+    '  p = fract(p * vec2(123.34, 456.21));',
+    '  p += dot(p, p + 45.32);',
+    '  return fract(p.x * p.y);',
     '}',
     '',
-    'float noise(vec2 p) {',
+    '// Smooth single-octave value noise (4 taps, zero gradients)',
+    'float vnoise(vec2 p) {',
     '  vec2 i = floor(p);',
     '  vec2 f = fract(p);',
     '  vec2 u = f * f * (3.0 - 2.0 * f);',
-    '  float a = dot(hash2(i + vec2(0.0, 0.0)), f - vec2(0.0, 0.0));',
-    '  float b = dot(hash2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));',
-    '  float c = dot(hash2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));',
-    '  float d = dot(hash2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));',
-    '  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);',
-    '}',
-    '',
-    'float fbm(vec2 p) {',
-    '  float v = 0.0;',
-    '  float amp = 0.5;',
-    '  for (int i = 0; i < 3; i++) {',
-    '    v += amp * noise(p);',
-    '    p *= 2.02;',
-    '    amp *= 0.5;',
-    '  }',
-    '  return v;',
+    '  return mix(',
+    '    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),',
+    '    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),',
+    '    u.y',
+    '  );',
     '}',
     '',
     'void main() {',
-    '  vec2 uv = gl_FragCoord.xy / uRes;',
-    '  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);',
+    '  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / max(1.0, min(uRes.x, uRes.y));',
+    '  float t = uTime * 0.28;',
     '',
-    '  float t = uTime * 0.055;',
+    '  // Organic domain warp from mathematical value noise',
+    '  float n = vnoise(uv * 2.4 + vec2(t * 0.45, -t * 0.35));',
+    '  vec2 p = uv * 2.6 + (n - 0.5) * 1.15;',
     '',
-    '  // Two counter-flowing noise fields, warped into filaments.',
-    '  vec2 q = vec2(fbm(p * 2.3 + vec2(t, -t * 0.7)),',
-    '                fbm(p * 2.3 + vec2(-t * 0.8, t * 1.1) + 5.2));',
-    '  vec2 r = vec2(fbm(p * 3.1 + 4.0 * q + vec2(-t * 0.5, t * 0.4)),',
-    '                fbm(p * 3.1 + 4.0 * q + vec2(t * 0.6, -t * 0.55) + 2.7));',
+    '  // Layered analytical sine/cosine wave interference for caustic filaments',
+    '  float w1 = sin(p.x * 1.7 + sin(p.y * 1.4 + t));',
+    '  float w2 = cos(p.y * 1.9 - cos(p.x * 1.3 - t * 0.85));',
+    '  float w3 = sin((p.x + p.y) * 1.2 + t * 0.7 + n * 3.14159);',
+    '  float ridge = 1.0 - abs(w1 + w2 * 0.75 + w3 * 0.55) / 2.3;',
+    '  float caustic = ridge * ridge * ridge;',
     '',
-    '  float caustic = fbm(p * 2.6 + 3.4 * r);',
-    '  caustic = pow(clamp(abs(caustic) * 1.55, 0.0, 1.0), 3.4);',
+    '  // Cool indigo/cyan palette matching the glass overlay',
+    '  vec3 deep = vec3(0.08, 0.16, 0.44);',
+    '  vec3 mid = vec3(0.24, 0.50, 0.94);',
+    '  vec3 hi = vec3(0.68, 0.89, 1.0);',
+    '  vec3 col = mix(deep, mid, smoothstep(0.10, 0.68, caustic));',
+    '  col = mix(col, hi, smoothstep(0.62, 1.0, caustic));',
     '',
-    '  // Cool spectrum with a violet bias, matching the glass tint.',
-    '  vec3 deep   = vec3(0.035, 0.045, 0.105);',
-    '  vec3 mid    = vec3(0.16, 0.34, 0.72);',
-    '  vec3 bright = vec3(0.62, 0.86, 1.0);',
-    '  vec3 col = mix(deep, mid, smoothstep(0.0, 0.62, caustic));',
-    '  col = mix(col, bright, smoothstep(0.55, 1.0, caustic));',
-    '',
-    '  // Soft radial vignette so the edges fall away.',
-    '  float vig = smoothstep(1.25, 0.15, length(p));',
-    '  col *= 0.35 + 0.65 * vig;',
-    '',
-    '  // Slight film grain: hides colour banding on the gradients.',
-    '  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);',
-    '  col += (grain - 0.5) * 0.016;',
-    '',
-    '  gl_FragColor = vec4(col * uIntensity, 1.0);',
+    '  // Soft radial falloff toward screen edges',
+    '  float vig = smoothstep(1.35, 0.15, length(uv));',
+    '  float alpha = (0.12 + caustic * 0.40) * vig;',
+    '  gl_FragColor = vec4(col * alpha, alpha);',
     '}'
   ].join('\n');
 
@@ -97,7 +78,6 @@
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      // Do not throw: a shader failure must only cost us the animation.
       console.warn('[Site Shelf] shader compile failed:', gl.getShaderInfoLog(shader));
       gl.deleteShader(shader);
       return null;
@@ -106,10 +86,8 @@
   }
 
   function create(container) {
-    // Never throw on a bad container: callers treat a missing WebGL layer as
-    // "no animation", not as an error.
     if (!container || typeof container.appendChild !== 'function') {
-      return { destroy: function () {}, setIntensity: function () {} };
+      return { destroy: function () {} };
     }
 
     var canvas = document.createElement('canvas');
@@ -120,7 +98,8 @@
     var gl = null;
     try {
       var attrs = {
-        alpha: false,
+        alpha: true,
+        premultipliedAlpha: true,
         antialias: false,
         depth: false,
         stencil: false,
@@ -134,14 +113,14 @@
 
     if (!gl) {
       canvas.remove();
-      return { destroy: function () {}, setIntensity: function () {} };
+      return { destroy: function () {} };
     }
 
     var vs = compile(gl, gl.VERTEX_SHADER, VERT);
     var fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
     if (!vs || !fs) {
       canvas.remove();
-      return { destroy: function () {}, setIntensity: function () {} };
+      return { destroy: function () {} };
     }
 
     var program = gl.createProgram();
@@ -151,7 +130,7 @@
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       console.warn('[Site Shelf] program link failed:', gl.getProgramInfoLog(program));
       canvas.remove();
-      return { destroy: function () {}, setIntensity: function () {} };
+      return { destroy: function () {} };
     }
 
     gl.useProgram(program);
@@ -160,7 +139,7 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(
       gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 3, -1, -1, 3]), // oversized triangle
+      new Float32Array([-1, -1, 3, -1, -1, 3]),
       gl.STATIC_DRAW
     );
     var aPos = gl.getAttribLocation(program, 'aPos');
@@ -169,25 +148,19 @@
 
     var uRes = gl.getUniformLocation(program, 'uRes');
     var uTime = gl.getUniformLocation(program, 'uTime');
-    var uIntensity = gl.getUniformLocation(program, 'uIntensity');
 
-    var DPR_CAP = 1.5;
-    var resScale = 1.0;
-    var intensity = 1.0;
+    var RES_SCALE = 0.35; // low internal res = ~10-20x fewer pixels, velvety smooth upscale
+    var FRAME_MS = 33;    // ~30 FPS cap
     var rafId = null;
     var start = performance.now();
+    var lastDraw = 0;
     var running = true;
     var destroyed = false;
-
-    // Frame-time watchdog.
-    var samples = [];
-    var lastFrame = start;
-    var degradedSteps = 0;
+    var slowCount = 0;
 
     function resize() {
-      var dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP) * resScale;
-      var w = Math.max(1, Math.round(window.innerWidth * dpr));
-      var h = Math.max(1, Math.round(window.innerHeight * dpr));
+      var w = Math.max(64, Math.round(window.innerWidth * RES_SCALE));
+      var h = Math.max(64, Math.round(window.innerHeight * RES_SCALE));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -197,41 +170,28 @@
 
     function frame(now) {
       if (!running || destroyed) return;
+      rafId = requestAnimationFrame(frame);
 
-      var dt = now - lastFrame;
-      lastFrame = now;
+      if (now - lastDraw < FRAME_MS) return;
+      var drawStart = performance.now();
+      lastDraw = now;
 
-      // Sample frame time, ignoring the first few (startup garbage).
-      if (samples.length < 40) samples.push(dt);
-      else {
-        samples.shift();
-        samples.push(dt);
-        if (samples.length % 40 === 0) {
-          var avg = samples.reduce(function (a, b) { return a + b; }, 0) / samples.length;
-          if (avg > 22 && degradedSteps < 2) {
-            // Below ~45fps: shed resolution before shedding the effect.
-            degradedSteps++;
-            resScale *= 0.7;
-            resize();
-          } else if (avg > 30 && degradedSteps >= 2) {
-            stop();
-            return;
-          }
-        }
-      }
-
-      resize();
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, (now - start) / 1000);
-      gl.uniform1f(uIntensity, intensity);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      rafId = requestAnimationFrame(frame);
+      // Safety watchdog: stop cleanly if GPU stalls persistently.
+      if (performance.now() - drawStart > 16) {
+        slowCount++;
+        if (slowCount >= 12) stop();
+      } else {
+        slowCount = 0;
+      }
     }
 
     function startLoop() {
       if (rafId != null) return;
-      lastFrame = performance.now();
+      lastDraw = 0;
       rafId = requestAnimationFrame(frame);
     }
 
@@ -240,7 +200,6 @@
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      // Leave the last frame on screen rather than flashing to black.
     }
 
     function onVisibility() {
@@ -248,32 +207,24 @@
       else if (running && !destroyed) startLoop();
     }
 
-    function onResize() {
-      resize();
-    }
-
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('resize', resize, { passive: true });
 
     resize();
     startLoop();
 
     return {
-      setIntensity: function (value) {
-        intensity = Math.max(0, Math.min(2, value));
-      },
       destroy: function () {
         destroyed = true;
         running = false;
         stop();
         document.removeEventListener('visibilitychange', onVisibility);
-        window.removeEventListener('resize', onResize);
+        window.removeEventListener('resize', resize);
         gl.deleteBuffer(buffer);
         gl.deleteProgram(program);
         gl.deleteShader(vs);
         gl.deleteShader(fs);
         canvas.remove();
-        // Best-effort context release so we don't hold a GPU context per tab.
         try {
           var lose = gl.getExtension('WEBGL_lose_context');
           if (lose) lose.loseContext();

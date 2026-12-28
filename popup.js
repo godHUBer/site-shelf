@@ -16,7 +16,21 @@
     grid: document.getElementById('popup-grid'),
     addCurrent: document.getElementById('popup-add-current'),
     iconsOnly: document.getElementById('popup-icons-only'),
-    toast: document.getElementById('popup-toast')
+    toast: document.getElementById('popup-toast'),
+    ctxMenu: document.getElementById('popup-ctx-menu'),
+    ctxPin: document.getElementById('popup-ctx-pin'),
+    ctxEdit: document.getElementById('popup-ctx-edit'),
+    ctxDelete: document.getElementById('popup-ctx-delete'),
+    editBackdrop: document.getElementById('popup-edit-backdrop'),
+    editForm: document.getElementById('popup-edit-form'),
+    peTitle: document.getElementById('pe-title'),
+    peUrl: document.getElementById('pe-url'),
+    peGroup: document.getElementById('pe-group'),
+    pePriority: document.getElementById('pe-priority'),
+    peTags: document.getElementById('pe-tags'),
+    peNote: document.getElementById('pe-note'),
+    editError: document.getElementById('popup-edit-error'),
+    editCancel: document.getElementById('popup-edit-cancel')
   };
 
   let state = L.emptyState();
@@ -24,6 +38,8 @@
   let iconsOnly = false;
   let pendingPref = null;
   let toastTimer = null;
+  let ctxSite = null;
+  let editingSiteId = null;
   let waveRaf = null;
   let wavePending = null;
   let audioStream = null;
@@ -140,6 +156,9 @@
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'site-card';
+    if (site.priority === 'high' || site.priority === 'low') {
+      card.dataset.priority = site.priority;
+    }
     card.setAttribute('aria-label', 'Open ' + site.title);
     if (site.note) card.title = site.note;
 
@@ -149,7 +168,7 @@
     const icon = document.createElement('img');
     icon.className = 'site-favicon';
     icon.alt = '';
-    icon.loading = 'lazy';
+    icon.decoding = 'async';
     icon.referrerPolicy = 'no-referrer';
     icon.src = F.src(site.url, site.title, 64);
 
@@ -182,6 +201,11 @@
 
     card.append(top, name, host);
     card.addEventListener('click', () => openSite(site));
+    card.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openCtxMenu(site, event.clientX, event.clientY);
+    });
     card.addEventListener('focus', () => updateLabelSide(card));
     attachTilt(card);
     return card;
@@ -351,11 +375,145 @@
     }
 
     const shown = visible.slice(0, MAX_CARDS);
+    const isBrowsingAll = !query.trim() && !activeGroup;
+    const suggested = isBrowsingAll && typeof L.suggestedSites === 'function'
+      ? L.suggestedSites(state.sites, 5)
+      : [];
+
+    if (suggested.length > 0) {
+      const sugHead = document.createElement('div');
+      sugHead.className = 'group-head';
+      sugHead.textContent = 'Suggested';
+      ui.grid.appendChild(sugHead);
+
+      const sugCards = document.createElement('div');
+      sugCards.className = 'cards';
+      suggested.forEach((site) => sugCards.appendChild(buildCard(site)));
+      ui.grid.appendChild(sugCards);
+
+      const allHead = document.createElement('div');
+      allHead.className = 'group-head';
+      allHead.textContent = 'All sites';
+      ui.grid.appendChild(allHead);
+    }
+
     const cards = document.createElement('div');
     cards.className = 'cards';
     shown.forEach((site) => cards.appendChild(buildCard(site)));
     ui.grid.appendChild(cards);
   }
+
+  /* --------------------------------------------------- context menu / edit */
+
+  function closeCtxMenu() {
+    ctxSite = null;
+    if (ui.ctxMenu) ui.ctxMenu.hidden = true;
+  }
+
+  function openCtxMenu(site, clientX, clientY) {
+    if (!ui.ctxMenu) return;
+    ctxSite = site;
+    ui.ctxPin.textContent = site.pinned ? 'Unpin' : 'Pin';
+    ui.ctxMenu.hidden = false;
+    const rect = ui.ctxMenu.getBoundingClientRect();
+    const x = Math.min(clientX, window.innerWidth - rect.width - 8);
+    const y = Math.min(clientY, window.innerHeight - rect.height - 8);
+    ui.ctxMenu.style.left = Math.max(8, x) + 'px';
+    ui.ctxMenu.style.top = Math.max(8, y) + 'px';
+  }
+
+  function openEditDialog(site) {
+    if (!ui.editBackdrop) return;
+    editingSiteId = site.id;
+    ui.peTitle.value = site.title || '';
+    ui.peUrl.value = site.url || '';
+    ui.peGroup.value = site.group || '';
+    ui.pePriority.value = site.priority || 'normal';
+    ui.peTags.value = Array.isArray(site.tags) ? site.tags.join(', ') : '';
+    ui.peNote.value = site.note || '';
+    ui.editError.hidden = true;
+    ui.editError.textContent = '';
+    ui.editBackdrop.hidden = false;
+    ui.peTitle.focus();
+  }
+
+  function closeEditDialog() {
+    editingSiteId = null;
+    if (ui.editBackdrop) ui.editBackdrop.hidden = true;
+  }
+
+  async function saveEditDialog(event) {
+    event.preventDefault();
+    if (!editingSiteId) return;
+    ui.editError.hidden = true;
+    try {
+      const res = await C.mutate({
+        kind: 'update',
+        id: editingSiteId,
+        patch: {
+          title: ui.peTitle.value,
+          url: ui.peUrl.value,
+          group: ui.peGroup.value,
+          priority: ui.pePriority.value,
+          tags: ui.peTags.value,
+          note: ui.peNote.value
+        }
+      });
+      state = res.state;
+      closeEditDialog();
+      render();
+      toast('Changes saved');
+    } catch (err) {
+      ui.editError.textContent = (err && err.message) || 'Could not save changes.';
+      ui.editError.hidden = false;
+    }
+  }
+
+  if (ui.ctxPin) {
+    ui.ctxPin.addEventListener('click', () => {
+      const site = ctxSite;
+      closeCtxMenu();
+      if (!site) return;
+      C.mutate({ kind: 'pin', id: site.id })
+        .then((res) => { state = res.state; render(); toast(site.pinned ? 'Unpinned' : 'Pinned'); })
+        .catch((err) => toast((err && err.message) || 'Could not update pin.'));
+    });
+  }
+  if (ui.ctxEdit) {
+    ui.ctxEdit.addEventListener('click', () => {
+      const site = ctxSite;
+      closeCtxMenu();
+      if (site) openEditDialog(site);
+    });
+  }
+  if (ui.ctxDelete) {
+    ui.ctxDelete.addEventListener('click', () => {
+      const site = ctxSite;
+      closeCtxMenu();
+      if (!site) return;
+      C.mutate({ kind: 'remove', id: site.id })
+        .then((res) => { state = res.state; render(); toast('Deleted “' + site.title + '”'); })
+        .catch((err) => toast((err && err.message) || 'Could not delete bookmark.'));
+    });
+  }
+  if (ui.editForm) ui.editForm.addEventListener('submit', saveEditDialog);
+  if (ui.editCancel) ui.editCancel.addEventListener('click', closeEditDialog);
+  if (ui.editBackdrop) {
+    ui.editBackdrop.addEventListener('click', (event) => {
+      if (event.target === ui.editBackdrop) closeEditDialog();
+    });
+  }
+  document.addEventListener('pointerdown', (event) => {
+    if (ui.ctxMenu && !ui.ctxMenu.hidden && !ui.ctxMenu.contains(event.target)) {
+      closeCtxMenu();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (ui.ctxMenu && !ui.ctxMenu.hidden) { event.preventDefault(); closeCtxMenu(); }
+    else if (ui.editBackdrop && !ui.editBackdrop.hidden) { event.preventDefault(); closeEditDialog(); }
+  });
+  ui.grid.addEventListener('scroll', closeCtxMenu, { passive: true });
 
   /* ------------------------------------------------------------- actions */
 

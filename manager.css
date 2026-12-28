@@ -334,6 +334,31 @@ h1 {
   border-color: rgba(255, 255, 255, 0.18);
 }
 
+/* Priority color scheme: high = orange glow, low = yellow glow, normal = default */
+.row[data-priority="high"] {
+  border-color: rgba(251, 146, 60, 0.52);
+  background: rgba(249, 115, 22, 0.09);
+  box-shadow: inset 3px 0 0 #f97316, 0 0 14px rgba(249, 115, 22, 0.18);
+}
+
+.row[data-priority="high"]:hover {
+  border-color: rgba(253, 186, 116, 0.72);
+  background: rgba(249, 115, 22, 0.15);
+  box-shadow: inset 3px 0 0 #fb923c, 0 0 18px rgba(249, 115, 22, 0.28);
+}
+
+.row[data-priority="low"] {
+  border-color: rgba(250, 204, 21, 0.46);
+  background: rgba(234, 179, 8, 0.07);
+  box-shadow: inset 3px 0 0 #eab308, 0 0 12px rgba(234, 179, 8, 0.15);
+}
+
+.row[data-priority="low"]:hover {
+  border-color: rgba(254, 240, 138, 0.68);
+  background: rgba(234, 179, 8, 0.12);
+  box-shadow: inset 3px 0 0 #facc15, 0 0 16px rgba(234, 179, 8, 0.24);
+}
+
 .row-icon {
   flex: none;
   width: 24px;
@@ -379,8 +404,13 @@ h1 {
 }
 
 .badge-high {
-  color: #3f1805;
-  background: linear-gradient(180deg, #fde68a, #fbbf24);
+  color: #431407;
+  background: linear-gradient(180deg, #fdba74, #f97316);
+}
+
+.badge-low {
+  color: #422006;
+  background: linear-gradient(180deg, #fef08a, #eab308);
 }
 
 .badge-auto {
@@ -577,6 +607,50 @@ h1 {
 }
 
 .confirm-actions { display: flex; justify-content: flex-end; gap: 9px; }
+
+/* --------------------------------------------------------- context menu */
+
+.ctx-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 150px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: rgba(10, 15, 32, 0.98);
+  border: 1px solid rgba(155, 190, 255, 0.34);
+  border-radius: 12px;
+  box-shadow: 0 16px 38px rgba(2, 5, 18, 0.82);
+}
+
+.ctx-item {
+  width: 100%;
+  padding: 7px 11px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: left;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 110ms ease, color 110ms ease;
+}
+
+.ctx-item:hover,
+.ctx-item:focus-visible {
+  background: rgba(255, 255, 255, 0.13);
+  outline: none;
+}
+
+.ctx-item.danger { color: var(--danger); }
+.ctx-item.danger:hover,
+.ctx-item.danger:focus-visible {
+  background: rgba(200, 70, 55, 0.24);
+  color: #ffc5bc;
+}
 
 /* ---------------------------------------------------------------- toast */
 

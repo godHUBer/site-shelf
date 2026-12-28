@@ -58,6 +58,53 @@
     </footer>
   </main>
 
+  <div class="ctx-menu" id="popup-ctx-menu" role="menu" hidden>
+    <button class="ctx-item" id="popup-ctx-pin" type="button" role="menuitem">Pin</button>
+    <button class="ctx-item" id="popup-ctx-edit" type="button" role="menuitem">Edit</button>
+    <button class="ctx-item danger" id="popup-ctx-delete" type="button" role="menuitem">Delete</button>
+  </div>
+
+  <div class="edit-backdrop" id="popup-edit-backdrop" hidden>
+    <form class="edit-dialog" id="popup-edit-form" novalidate role="dialog" aria-modal="true" aria-labelledby="popup-edit-title">
+      <h2 id="popup-edit-title">Edit site</h2>
+      <div class="edit-field">
+        <label for="pe-title">Name</label>
+        <input id="pe-title" type="text" maxlength="120" autocomplete="off">
+      </div>
+      <div class="edit-field">
+        <label for="pe-url">Address</label>
+        <input id="pe-url" type="text" autocomplete="off" spellcheck="false" required>
+      </div>
+      <div class="edit-row">
+        <div class="edit-field">
+          <label for="pe-group">Group</label>
+          <input id="pe-group" type="text" maxlength="40" autocomplete="off">
+        </div>
+        <div class="edit-field edit-compact">
+          <label for="pe-priority">Priority</label>
+          <select id="pe-priority">
+            <option value="normal">Normal</option>
+            <option value="high">High</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+      </div>
+      <div class="edit-field">
+        <label for="pe-tags">Tags <span class="edit-opt">(comma-separated)</span></label>
+        <input id="pe-tags" type="text" maxlength="240" autocomplete="off">
+      </div>
+      <div class="edit-field">
+        <label for="pe-note">Note</label>
+        <input id="pe-note" type="text" maxlength="500" autocomplete="off">
+      </div>
+      <p class="edit-error" id="popup-edit-error" role="alert" hidden></p>
+      <div class="edit-actions">
+        <button class="ghost-btn" id="popup-edit-cancel" type="button">Cancel</button>
+        <button class="primary-ghost edit-save" id="popup-edit-save" type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+
   <div class="toast" id="popup-toast" role="status" aria-live="polite" hidden></div>
 
   <script src="shared/sites.js"></script>
